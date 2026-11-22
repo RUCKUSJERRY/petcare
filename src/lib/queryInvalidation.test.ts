@@ -56,6 +56,7 @@ describe('invalidateWalkCaches', () => {
       ['weekly-report', 'p1'],
       ['monthly-recap', 'p1'],
       ['pet-care-points', 'p1'],
+      ['memories', 'p1'],
     ])
   })
 

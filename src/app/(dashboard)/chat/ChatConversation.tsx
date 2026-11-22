@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
 import { ChatHistoryDrawer } from './ChatHistoryDrawer'
+import { chatErrorInfo } from '@/lib/chatError'
 
 // 챗봇이 도구(기록 생성/산책)로 데이터를 바꿀 수 있으므로, 응답 완료 시 관련 캐시를 무효화해
 // 홈·타임라인·일정 등이 다음 진입 때 최신으로 보이게 한다(챗은 별도 화면이라 비용 부담 낮음).
@@ -42,7 +43,7 @@ export function ChatConversation({
 }) {
   const t = useTranslations('chat')
   const qc = useQueryClient()
-  const { messages, sendMessage, status } = useChat({
+  const { messages, sendMessage, status, error, clearError } = useChat({
     id: threadId,
     messages: initialMessages,
     // threadId 를 함께 보내 서버가 이 스레드에 대화를 저장하게 한다.
@@ -57,6 +58,8 @@ export function ChatConversation({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
+  // 무료 일일 한도/시간당 제한/미설정 등 서버 거절을 말없이 삼키지 않고 안내(+ 한도면 프리미엄 안내)
+  const errInfo = chatErrorInfo(error)
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -65,6 +68,7 @@ export function ChatConversation({
   const submit = (text: string) => {
     const v = text.trim()
     if (!v || busy) return
+    if (error) clearError()
     sendMessage({ text: v })
     setInput('')
   }
@@ -84,8 +88,9 @@ export function ChatConversation({
           </svg>
         </button>
         <h1 className="font-bold text-gray-900 flex-1 truncate">{t('title')}</h1>
+        {/* 같은 /chat 주소면 이동이 일어나지 않아 새 대화가 안 열리므로, 매번 다른 new 값으로 새 스레드를 만든다 */}
         <Link
-          href="/chat"
+          href={`/chat?new=${Date.now()}`}
           aria-label={t('newChat')}
           className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-primary-600 hover:bg-primary-50"
         >
@@ -140,6 +145,17 @@ export function ChatConversation({
         {status === 'submitted' && (
           <div className="flex justify-start">
             <div className="bg-white border border-gray-200 rounded-2xl px-3.5 py-2.5 text-sm text-gray-400">…</div>
+          </div>
+        )}
+
+        {errInfo && (
+          <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 space-y-2">
+            <p>{errInfo.message ?? t('error')}</p>
+            {errInfo.upsell && (
+              <Link href="/premium" className="inline-block text-sm font-semibold text-primary-600 underline underline-offset-2">
+                {t('premiumCta')}
+              </Link>
+            )}
           </div>
         )}
 

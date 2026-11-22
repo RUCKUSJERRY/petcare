@@ -55,4 +55,5 @@ export function invalidateWalkCaches(qc: QueryClient, petId: string | null): voi
   qc.invalidateQueries({ queryKey: ['monthly-recap', petId] }) // 월초 회고 거리 합계(접두 매칭)
   // 아이 상세 성장 레벨(PetCharacterCard)은 기록 수 + 산책 수로 레벨을 계산한다.
   qc.invalidateQueries({ queryKey: ['pet-care-points', petId] })
+  qc.invalidateQueries({ queryKey: ['memories', petId] }) // 홈 추억 다시보기(산책 타일)
 }

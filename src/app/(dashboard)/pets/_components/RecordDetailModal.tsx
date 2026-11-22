@@ -32,7 +32,7 @@ export function RecordDetailModal({
   const [ready, setReady] = useState(false)
   const formRef = useRef<RecordFormHandle>(null)
 
-  const { data: record } = useQuery({
+  const { data: record, isLoading } = useQuery({
     queryKey: ['record', recordId],
     queryFn: async () => {
       const { data } = await supabase.from('records').select('*').eq('id', recordId).maybeSingle()
@@ -55,6 +55,8 @@ export function RecordDetailModal({
       qc.invalidateQueries({ queryKey: ['life-pattern', record.pet_id] })
       qc.invalidateQueries({ queryKey: ['weekly-report', record.pet_id] })
       qc.invalidateQueries({ queryKey: ['monthly-recap', record.pet_id] })
+      // 홈 '추억 다시보기'는 1시간 캐시라, 수정/삭제한 기록이 옛 타일로 남지 않게 함께 무효화
+      qc.invalidateQueries({ queryKey: ['memories', record.pet_id] })
     }
     // 전체(아이 미선택) 타임라인·피드도 갱신
     qc.invalidateQueries({ queryKey: ['today-timeline', null] })
@@ -111,7 +113,8 @@ export function RecordDetailModal({
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
           {!record ? (
-            <p className="text-sm text-gray-400 text-center py-8">{tc('loading')}</p>
+            // 조회가 끝났는데 없으면(삭제된 기록을 옛 링크/추억 타일로 연 경우) 무한 로딩 대신 안내
+            <p className="text-sm text-gray-400 text-center py-8">{isLoading ? tc('loading') : t('notFound')}</p>
           ) : (
             <RecordForm
               ref={formRef}

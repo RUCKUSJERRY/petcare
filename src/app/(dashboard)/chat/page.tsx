@@ -18,7 +18,10 @@ function ChatInner() {
   const params = useSearchParams()
   const threadParam = params.get('t')
   // 새 대화는 클라이언트에서 스레드 id 를 만들어(서버가 이 id 로 저장), 이어보기는 URL 의 t 를 쓴다.
-  const newId = useMemo(() => crypto.randomUUID(), [])
+  // + 버튼은 /chat?new=시각 으로 와서, new 값이 바뀔 때마다 새 스레드 id 를 만든다(같은 주소 재방문 시 리마운트 안 되는 문제).
+  const newKey = params.get('new')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const newId = useMemo(() => crypto.randomUUID(), [newKey])
   const threadId = threadParam || newId
 
   // 이어보기(t 있음)면 이전 메시지를 불러온다. 실패/미적용이면 빈 대화로 시작(무중단).
