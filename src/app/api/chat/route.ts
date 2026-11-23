@@ -17,6 +17,34 @@ export const maxDuration = 30
 const HOURLY_CAP = 60
 const DEFAULT_FREE_CHAT_DAILY = 20
 
+type ServerSupabase = Awaited<ReturnType<typeof createServerSupabaseClient>>
+
+/** 오늘(KST) 무료 대화 사용량. 프리미엄이면 limit=null(무제한). 조회 실패는 used=0 (fail-open) */
+async function freeChatQuota(supabase: ServerSupabase, userId: string): Promise<{ limit: number | null; used: number }> {
+  const premium = await isUserPremiumServer(supabase, userId)
+  if (premium) return { limit: null, used: 0 }
+  const parsed = parseSettingInt(await getAppSetting(supabase, 'free_chat_daily'))
+  const limit = parsed != null && parsed >= 0 ? parsed : DEFAULT_FREE_CHAT_DAILY
+  const dayStart = `${todayKST()}T00:00:00+09:00`
+  const { count } = await supabase
+    .from('ai_usage').select('id', { count: 'exact', head: true })
+    .eq('user_id', userId).eq('kind', 'chat').gte('created_at', dayStart)
+  return { limit, used: count ?? 0 }
+}
+
+/** 채팅 화면 '오늘 무료 대화 N회 남음' 표시용 (한도에 막히기 전에 미리 알림) */
+export async function GET() {
+  const supabase = await createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const q = await freeChatQuota(supabase, user.id)
+  return NextResponse.json({
+    limit: q.limit,
+    used: q.used,
+    remaining: q.limit == null ? null : Math.max(0, q.limit - q.used),
+  })
+}
+
 export async function POST(req: Request) {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -33,21 +61,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'rate_limited', message: '요청이 많아요. 잠시 후 다시 시도해 주세요.' }, { status: 429 })
   }
 
-  const premium = await isUserPremiumServer(supabase, user.id)
-  if (!premium) {
-    const raw = await getAppSetting(supabase, 'free_chat_daily')
-    const parsed = parseSettingInt(raw)
-    const dailyLimit = parsed != null && parsed >= 0 ? parsed : DEFAULT_FREE_CHAT_DAILY
-    const dayStart = `${todayKST()}T00:00:00+09:00`
-    const { count: dayCount } = await supabase
-      .from('ai_usage').select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id).eq('kind', 'chat').gte('created_at', dayStart)
-    if ((dayCount ?? 0) >= dailyLimit) {
-      return NextResponse.json(
-        { error: 'free_limit_reached', message: `오늘 무료 AI 대화(${dailyLimit}회)를 모두 썼어요. 프리미엄이면 무제한이에요.`, upsell: 'premium' },
-        { status: 429 },
-      )
-    }
+  const quota = await freeChatQuota(supabase, user.id)
+  if (quota.limit != null && quota.used >= quota.limit) {
+    return NextResponse.json(
+      { error: 'free_limit_reached', message: `오늘 무료 AI 대화(${quota.limit}회)를 모두 썼어요. 프리미엄이면 무제한이에요.`, upsell: 'premium' },
+      { status: 429 },
+    )
   }
 
   const resolved = await resolveChatModel(supabase)

@@ -5,7 +5,7 @@ import { DefaultChatTransport, type UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChatHistoryDrawer } from './ChatHistoryDrawer'
 import { chatErrorInfo } from '@/lib/chatError'
 
@@ -52,7 +52,19 @@ export function ChatConversation({
     onFinish: () => {
       RECORD_CACHE_KEYS.forEach(k => qc.invalidateQueries({ queryKey: [k] }))
       qc.invalidateQueries({ queryKey: ['chat-threads'] })
+      qc.invalidateQueries({ queryKey: ['chat-quota'] })
     },
+    onError: () => qc.invalidateQueries({ queryKey: ['chat-quota'] }),
+  })
+  // 무료 사용자에게 오늘 남은 대화 수를 미리 보여줌(한도에 막히고 나서야 아는 일 방지). 프리미엄은 숨김
+  const { data: quota } = useQuery({
+    queryKey: ['chat-quota'],
+    queryFn: async () => {
+      const res = await fetch('/api/chat')
+      if (!res.ok) return null
+      return (await res.json()) as { limit: number | null; used: number; remaining: number | null }
+    },
+    staleTime: 60 * 1000,
   })
   const [input, setInput] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -99,6 +111,15 @@ export function ChatConversation({
           </svg>
         </Link>
       </div>
+
+      {quota?.remaining != null && (
+        <p className="text-[11px] text-gray-500 -mt-1 mb-1 flex items-center gap-2">
+          <span>{t('remaining', { n: quota.remaining, limit: quota.limit ?? 0 })}</span>
+          {quota.remaining <= 3 && (
+            <Link href="/premium" className="text-primary-600 font-semibold">{t('remainingUpsell')}</Link>
+          )}
+        </p>
+      )}
 
       {/* 좌측 대화 목록 드로어 */}
       <ChatHistoryDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} currentThreadId={threadId} />

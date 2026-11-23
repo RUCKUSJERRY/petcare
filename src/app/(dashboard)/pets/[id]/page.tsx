@@ -55,6 +55,8 @@ export default function PetDetailPage({ params }: { params: { id: string } }) {
   const [uid, setUid] = useState<string | null>(null)
   // 기록 패널: 항목 상세 모달 / 직접기록·스캔 모달
   const [detailId, setDetailId] = useState<string | null>(null)
+  // 추억 타일(?record=)로 들어오면 보기 화면부터, 목록에서 누르면 바로 수정(기존 동작)
+  const [detailMode, setDetailMode] = useState<'view' | 'edit'>('edit')
   const [recModal, setRecModal] = useState<null | 'manual' | 'scan'>(null)
   const [form, setForm] = useState({
     name: '', breed_id: '', birth_year: '', birth_month: '', birth_day: '', adopted_on: '', gender: '', weight_kg: '',
@@ -128,7 +130,7 @@ export default function PetDetailPage({ params }: { params: { id: string } }) {
 
   // ?record=id 진입 시 그 기록 상세 모달을 연다(추억 타일 딥링크). URL 은 한 번만 반영.
   useEffect(() => {
-    if (recordParam) setDetailId(recordParam)
+    if (recordParam) { setDetailMode('view'); setDetailId(recordParam) }
   }, [recordParam])
 
   // #members 해시로 진입(더보기 '공동 관리' 딥링크)하면 구성원 섹션으로 스크롤한다.
@@ -529,7 +531,7 @@ export default function PetDetailPage({ params }: { params: { id: string } }) {
 
       {/* 기록 상세/직접기록/스캔 모달 */}
       {detailId && (
-        <RecordDetailModal recordId={detailId} onClose={() => setDetailId(null)} onChanged={afterRecord} />
+        <RecordDetailModal recordId={detailId} initialMode={detailMode} onClose={() => { setDetailId(null); setDetailMode('edit') }} onChanged={afterRecord} />
       )}
       {/* 직접입력·스캔 모달 — 공용 컴포넌트(체중은 이 화면에선 상단 인라인 섹션으로 상시 노출) */}
       <RecordEntryModals

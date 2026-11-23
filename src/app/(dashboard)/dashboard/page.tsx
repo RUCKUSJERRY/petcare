@@ -169,13 +169,13 @@ export default async function DashboardPage() {
             <QuickTile href="/costs" icon="🧾" label={t('costsTitle')} />
             {/* 홈에서 가장 잦은 산책 의도는 '지금 시작'이라, 목록을 거치지 않고 바로 산책 시작 화면으로.
                 autostart=1 로 넘겨, GPS가 준비됐고 복구할 세션이 없으면 idle 한 단계를 건너뛰고 자동 시작한다. */}
-            <QuickTile href="/walks/track?autostart=1" icon="🦮" label={t('walksTitle')} />
+            <QuickTile href="/walks/track?autostart=1" icon="🦮" label={t('walksTitle')} sub={{ href: '/walks', label: t('walksHistory') }} />
           </>
         ) : (
           // 아직 아이가 없어도 AI 도우미·산책·지도는 유용하므로 노출한다.
           <>
             <QuickTile href="/chat" icon="🤖" label={t('chatbotTitle')} />
-            <QuickTile href="/walks/track?autostart=1" icon="🦮" label={t('walksTitle')} />
+            <QuickTile href="/walks/track?autostart=1" icon="🦮" label={t('walksTitle')} sub={{ href: '/walks', label: t('walksHistory') }} />
             <QuickTile href="/map" icon="🗺️" label={t('mapTitle')} />
           </>
         )}
@@ -245,21 +245,32 @@ export default async function DashboardPage() {
 
 /** 홈 바로가기 타일 — 아이콘 + 라벨의 작은 카드 (세로 스택 대신 그리드로 압축) */
 function QuickTile({
-  href, icon, label, dataTour,
+  href, icon, label, dataTour, sub,
 }: {
   href: string
   icon: string
   label: string
   dataTour?: string
+  /** 오른쪽 작은 보조 링크 (예: 산책 타일의 '기록' - 바로 시작과 지난 산책 보기를 한 타일에서) */
+  sub?: { href: string; label: string }
 }) {
-  return (
+  const main = (
     <Link
       href={href}
       data-tour={dataTour}
-      className="card flex items-center gap-2.5 py-3.5 hover:shadow-md transition-shadow"
+      className={`flex items-center gap-2.5 py-3.5 min-w-0 flex-1 ${sub ? '' : 'card hover:shadow-md transition-shadow'}`}
     >
       <span className="text-xl shrink-0" aria-hidden>{icon}</span>
       <span className="text-sm font-semibold text-gray-900 truncate">{label}</span>
     </Link>
+  )
+  if (!sub) return main
+  return (
+    <div className="card flex items-center gap-1 py-0 hover:shadow-md transition-shadow">
+      {main}
+      <Link href={sub.href} className="shrink-0 text-xs font-semibold text-primary-600 bg-primary-50 rounded-full px-2.5 py-1.5">
+        {sub.label}
+      </Link>
+    </div>
   )
 }
