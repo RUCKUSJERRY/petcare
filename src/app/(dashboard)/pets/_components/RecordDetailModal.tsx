@@ -15,11 +15,13 @@ import type { PetRecord } from '@/types'
  * (별도 '상세 보기 → 수정' 2단계 없이 즉시 편집. 삭제는 헤더에서.)
  */
 export function RecordDetailModal({
-  recordId, onClose, onChanged,
+  recordId, onClose, onChanged, initialMode = 'edit',
 }: {
   recordId: string
   onClose: () => void
   onChanged?: () => void
+  /** 'view' 면 읽기 화면부터(추억 다시보기 등 '보러' 들어온 경우 실수 수정 방지). [수정] 으로 폼 전환 */
+  initialMode?: 'view' | 'edit'
 }) {
   const t = useTranslations('records')
   const tc = useTranslations('common')
@@ -30,9 +32,10 @@ export function RecordDetailModal({
   const [saving, setSaving] = useState(false)
   // 상세(진료·미용·식사) 로드 전에는 저장이 조용히 무시되므로, 로드 완료까지 저장 버튼을 잠근다.
   const [ready, setReady] = useState(false)
+  const [mode, setMode] = useState<'view' | 'edit'>(initialMode)
   const formRef = useRef<RecordFormHandle>(null)
 
-  const { data: record } = useQuery({
+  const { data: record, isLoading } = useQuery({
     queryKey: ['record', recordId],
     queryFn: async () => {
       const { data } = await supabase.from('records').select('*').eq('id', recordId).maybeSingle()
@@ -55,6 +58,8 @@ export function RecordDetailModal({
       qc.invalidateQueries({ queryKey: ['life-pattern', record.pet_id] })
       qc.invalidateQueries({ queryKey: ['weekly-report', record.pet_id] })
       qc.invalidateQueries({ queryKey: ['monthly-recap', record.pet_id] })
+      // 홈 '추억 다시보기'는 1시간 캐시라, 수정/삭제한 기록이 옛 타일로 남지 않게 함께 무효화
+      qc.invalidateQueries({ queryKey: ['memories', record.pet_id] })
     }
     // 전체(아이 미선택) 타임라인·피드도 갱신
     qc.invalidateQueries({ queryKey: ['today-timeline', null] })
@@ -92,7 +97,10 @@ export function RecordDetailModal({
             </h2>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {record && (
+            {record && mode === 'view' && (
+              <button onClick={() => setMode('edit')} className="btn-secondary text-sm py-1.5 px-4">{t('editAction')}</button>
+            )}
+            {record && mode === 'edit' && (
               <>
                 <button
                   onClick={() => { setDelError(null); setConfirmDel(true) }}
@@ -111,7 +119,10 @@ export function RecordDetailModal({
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
           {!record ? (
-            <p className="text-sm text-gray-400 text-center py-8">{tc('loading')}</p>
+            // 조회가 끝났는데 없으면(삭제된 기록을 옛 링크/추억 타일로 연 경우) 무한 로딩 대신 안내
+            <p className="text-sm text-gray-400 text-center py-8">{isLoading ? tc('loading') : t('notFound')}</p>
+          ) : mode === 'view' ? (
+            <RecordView record={record} />
           ) : (
             <RecordForm
               ref={formRef}
@@ -137,6 +148,30 @@ export function RecordDetailModal({
           onCancel={() => setConfirmDel(false)}
         />
       )}
+    </div>
+  )
+}
+
+/** 읽기 전용 기록 보기: 날짜, 제목, 사진, 장소, 비용, 메모 */
+function RecordView({ record }: { record: PetRecord }) {
+  const photos = record.photo_urls?.length ? record.photo_urls : (record.photo_url ? [record.photo_url] : [])
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="text-xs text-gray-400">{record.event_on}</p>
+        <p className="font-semibold text-gray-900">{record.title}</p>
+      </div>
+      {photos.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          {photos.map(src => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={src} src={src} alt="" className="w-full aspect-square object-cover rounded-xl border border-gray-100" />
+          ))}
+        </div>
+      )}
+      {record.place_name && <p className="text-sm text-gray-600">📍 {record.place_name}</p>}
+      {record.cost != null && <p className="text-sm text-gray-600">💳 {record.cost.toLocaleString('ko-KR')}원</p>}
+      {record.memo && <p className="text-sm text-gray-800 whitespace-pre-wrap">{record.memo}</p>}
     </div>
   )
 }

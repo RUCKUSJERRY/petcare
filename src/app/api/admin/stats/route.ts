@@ -123,7 +123,7 @@ export async function GET() {
     return out
   }
   const cohortUsers = await readAll<{ id: string; created_at: string }>((f, t) =>
-    admin.from('profiles').select('id, created_at').gte('created_at', cohortSince).order('created_at').range(f, t))
+    admin.from('profiles').select('id, created_at').gte('created_at', cohortSince).order('created_at').order('id').range(f, t))
   const cohortIds = cohortUsers.map(u => u.id)
   const petHolders = new Set<string>()
   // in() 필터 URL 길이를 피하려 200명씩 나눠 조회
