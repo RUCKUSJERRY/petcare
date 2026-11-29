@@ -38,6 +38,8 @@ export function invalidateRecordCaches(qc: QueryClient, petId: string | null): v
   // (키 접두 매칭으로 ['monthly-recap', petId, 시작일] 도 함께 무효화됨.)
   qc.invalidateQueries({ queryKey: ['weekly-report', petId] })
   qc.invalidateQueries({ queryKey: ['monthly-recap', petId] })
+  // 홈 추억 다시보기 - 지난 날짜로 기록을 남기면(기록 버튼, 스캔) 그날의 추억 타일이 새로 생길 수 있음.
+  qc.invalidateQueries({ queryKey: ['memories', petId] })
 }
 
 /**

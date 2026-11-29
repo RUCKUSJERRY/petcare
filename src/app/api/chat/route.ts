@@ -1,3 +1,4 @@
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { isUserPremiumServer } from '@/lib/plan'
 import { getAppSetting } from '@/lib/settings'
@@ -100,8 +101,12 @@ export async function POST(req: Request) {
   const tools = buildChatTools(supabase, petRows.map(p => ({ id: p.id, name: p.name })))
 
   // 사용량 1건 기록(best-effort — 테이블 없거나 실패해도 대화는 진행)
-  supabase.from('ai_usage').insert({ user_id: user.id, kind: 'chat' })
-    .then(({ error }) => { if (error) console.error('[chat] usage insert failed', error) })
+  // 답을 못 받은 대화까지 무료 횟수에서 빠지지 않도록 id 를 받아 두고, 스트림 오류 때 되돌린다.
+  const usageRow = supabase.from('ai_usage').insert({ user_id: user.id, kind: 'chat' }).select('id').single()
+    .then(({ data, error }) => {
+      if (error) console.error('[chat] usage insert failed', error)
+      return data?.id as string | undefined
+    })
 
   // ── 대화 저장(2단계) — 모두 best-effort. 테이블 미적용/실패해도 스트리밍은 정상 진행 ──
   if (threadId) {
@@ -159,6 +164,15 @@ export async function POST(req: Request) {
         startedAt, success: false,
         errorCode: error instanceof Error ? error.message.slice(0, 200) : 'stream_error',
         requestId,
+      })
+      // 사용량 되돌리기: 사용자 역할엔 삭제 권한이 없어(스스로 한도 초기화 방지) service role 로 지움.
+      void usageRow.then(async id => {
+        if (!id) return
+        try {
+          await createAdminClient().from('ai_usage').delete().eq('id', id)
+        } catch (e) {
+          console.error('[chat] usage refund failed', e)
+        }
       })
     },
   })
