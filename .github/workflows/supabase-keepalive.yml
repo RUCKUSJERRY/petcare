@@ -1,0 +1,36 @@
+# Supabase 무료 플랜 자동 정지(7일 무활동) 방지용 깨우기
+# 3일마다 공개 기준 데이터(public.breeds)를 1행 조회함. Vercel 예약 작업과 별개로 도는 안전장치
+# 필요한 저장소 Secrets: SUPABASE_URL, SUPABASE_ANON_KEY (anon 키 또는 publishable 키)
+# 실패하면 작업이 빨간불이 되고 GitHub 가 메일로 알려 줌
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '17 3 */3 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::저장소 Secrets 에 SUPABASE_URL, SUPABASE_ANON_KEY 를 등록해야 함"
+            exit 1
+          fi
+          code=$(curl -sS -o /tmp/body.txt -w '%{http_code}' --retry 3 --retry-delay 10 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            "${SUPABASE_URL%/}/rest/v1/breeds?select=id&limit=1")
+          echo "HTTP $code"
+          if [ "$code" != "200" ]; then
+            head -c 300 /tmp/body.txt; echo
+            echo "::error::Supabase 응답 $code (프로젝트가 이미 정지됐거나 키가 틀렸을 수 있음)"
+            exit 1
+          fi

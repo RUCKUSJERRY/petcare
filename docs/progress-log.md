@@ -16,6 +16,23 @@
 - [ ] 2026-11-22 AI 채팅 새 대화/한도 안내, 추억 다시보기 갱신 (아래 2026-11-22 참고)
 - [ ] 2026-11-23 사용성 개선 3종 (아래 2026-11-23 참고)
 - [ ] 2026-11-29 리뷰 보완 4종, SQL 023 실행 (아래 2026-11-29 참고)
+- [ ] 2026-12-05 Supabase 깨우기 Secrets 등록, Vercel 예약 작업 원인 확인 (아래 2026-12-05 참고)
+
+## 2026-12-05
+
+### Supabase 자동 정지 방지
+
+무료 플랜 7일 무활동 정지 경고 메일 대응. Vercel 예약 작업과 별개로 도는 안전장치.
+
+- GitHub Actions `.github/workflows/supabase-keepalive.yml`: 3일마다 공개 기준 데이터를 1행 조회(breeds). 수동 실행(Run workflow)도 가능
+- 실패하면 작업이 빨간불이 되고 GitHub 가 메일로 알려 줌 (이미 정지됐거나 키가 틀린 경우 조기 발견)
+- 저장소에 60일 넘게 커밋이 없으면 GitHub 가 예약 실행을 멈추니 주의
+- 실행할 SQL: 없음
+
+확인할 것
+- [ ] 저장소 Settings > Secrets and variables > Actions 에 `SUPABASE_URL`, `SUPABASE_ANON_KEY` 등록
+- [ ] Actions 탭에서 Supabase keep-alive > Run workflow 로 한 번 돌려 HTTP 200 확인
+- [ ] Vercel Cron Jobs 실행 횟수가 `-` 인 원인 확인 (Run 으로 직접 실행 후 Logs 응답 코드: 401 이면 CRON_SECRET, 500 이면 SUPABASE_SERVICE_ROLE_KEY 누락)
 
 ## 2026-11-29
 
