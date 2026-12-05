@@ -25,6 +25,7 @@ describe('invalidateRecordCaches', () => {
       ['life-pattern', 'p1'],
       ['weekly-report', 'p1'],
       ['monthly-recap', 'p1'],
+      ['memories', 'p1'],
     ])
   })
 

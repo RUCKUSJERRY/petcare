@@ -66,3 +66,25 @@ export async function subscribeToPush(): Promise<void> {
     throw new Error('failed' satisfies PushSubscribeError)
   }
 }
+
+/**
+ * 로그아웃 전에 이 브라우저의 푸시 구독을 서버와 브라우저 양쪽에서 해제한다.
+ * 해제하지 않으면 같은 기기에 다른 사람이 로그인해도 이전 사용자의 알림(아이 이름 포함)이 계속 온다.
+ * 로그아웃을 막으면 안 되므로 실패는 조용히 넘긴다. (세션이 살아 있을 때 호출해야 서버 삭제가 됨)
+ */
+export async function releasePushOnLogout(): Promise<void> {
+  if (!isPushSupported()) return
+  try {
+    const reg = await navigator.serviceWorker.getRegistration()
+    const sub = await reg?.pushManager.getSubscription()
+    if (!sub) return
+    await fetch('/api/push/subscribe', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    }).catch(() => undefined)
+    await sub.unsubscribe()
+  } catch {
+    // 무시: 로그아웃은 계속 진행
+  }
+}

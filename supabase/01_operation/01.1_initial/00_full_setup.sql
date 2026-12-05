@@ -2,7 +2,7 @@
 --  00_full_setup.sql  — 신규 DB 통합 세팅본 (자동 생성)
 --  ⚠ 직접 수정하지 마세요. supabase/02_final/* 를 수정한 뒤
 --     `npm run db:build` 로 재생성합니다.
---  생성 시각: 2026-10-19T02:33:41.766Z
+--  생성 시각: 2026-11-29T23:06:33.593Z
 -- =============================================================
 
 
@@ -929,6 +929,25 @@ returns json language sql security definer set search_path = public stable as $$
   where inv.token = p_token;
 $$;
 
+-- ── 02.3_function/guard_profile_billing.sql ──
+-- guard_profile_billing : profiles.plan / premium_until 은 서버(service role, SQL 편집기)만 바꿀 수 있게 막는 트리거 함수
+-- update_own_profile 정책은 컬럼을 가리지 않아, 브라우저에서 본인 행의 plan 을 'premium' 으로 바꿀 수 있었음.
+-- 결제 경로(api/billing/*)는 service role 로 갱신하므로 영향 없음. 앱 사용자 역할(authenticated, anon)만 거절.
+create or replace function public.guard_profile_billing()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and (new.plan is distinct from old.plan
+          or new.premium_until is distinct from old.premium_until) then
+    raise exception 'plan fields are read-only' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
 -- ── 02.3_function/handle_new_user.sql ──
 -- handle_new_user : 신규 가입 시 profiles 자동 생성
 create or replace function public.handle_new_user()
@@ -1286,6 +1305,12 @@ create trigger trg_notify_like_ins after insert on public.post_likes
   for each row execute function public.notify_on_like();
 create trigger trg_notify_like_del after delete on public.post_likes
   for each row execute function public.remove_like_notification();
+
+-- ── 02.4_trigger/profiles.sql ──
+-- profiles : 요금제 컬럼(plan, premium_until) 사용자 직접 수정 차단
+drop trigger if exists trg_guard_profile_billing on public.profiles;
+create trigger trg_guard_profile_billing before update on public.profiles
+  for each row execute function public.guard_profile_billing();
 
 -- ── 02.4_trigger/subscriptions.sql ──
 -- subscriptions : updated_at 자동 갱신 트리거

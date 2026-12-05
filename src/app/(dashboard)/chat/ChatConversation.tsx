@@ -14,7 +14,7 @@ import { chatErrorInfo } from '@/lib/chatError'
 const RECORD_CACHE_KEYS = [
   'today-log', 'today-timeline', 'record-feed', 'care-schedule',
   'life-pattern', 'weekly-report', 'monthly-recap', 'cost-records',
-  'walks', 'today-walk', 'pet-care-points', 'achievements',
+  'walks', 'today-walk', 'pet-care-points', 'achievements', 'memories',
 ]
 
 // 제안 프롬프트 — 빈 화면에서 무엇을 물어볼 수 있는지 안내(첫 사용 진입장벽 완화)

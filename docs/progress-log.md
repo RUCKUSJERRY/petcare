@@ -15,6 +15,29 @@
 - [ ] 2026-11-16 관리자 화면 온보딩 퍼널과 코호트 잔존표가 운영 DB 에서 정상 표시되는지 (아래 2026-11-16 참고)
 - [ ] 2026-11-22 AI 채팅 새 대화/한도 안내, 추억 다시보기 갱신 (아래 2026-11-22 참고)
 - [ ] 2026-11-23 사용성 개선 3종 (아래 2026-11-23 참고)
+- [ ] 2026-11-29 리뷰 보완 4종, SQL 023 실행 (아래 2026-11-29 참고)
+
+## 2026-11-29
+
+### 리뷰 보완 4종 (프리미엄 자가 부여 차단, 공용 기기 푸시, 채팅 횟수 환불, 추억 캐시)
+
+주간 점검 코드 리뷰에서 나온 것 중 수익화 손해/개인정보 노출이 있는 것을 먼저 처리.
+
+1. 누구나 스스로 프리미엄이 될 수 있었음(심각): profiles 수정 정책(`update_own_profile`)이 컬럼을 가리지 않아, 로그인한 사용자가 브라우저 콘솔에서 본인 행의 plan 을 'premium' 으로 바꾸면 무제한 채팅/광고 제거 등이 열렸음. 앱 사용자 역할(authenticated, anon)이 plan, premium_until 을 바꾸면 거절하는 트리거 추가. 결제 경로(`api/billing/*`)는 service role 이라 영향 없음
+2. 공용 기기에서 이전 사용자 푸시가 계속 옴: 로그아웃 때 푸시 구독을 안 지워서, 같은 브라우저에 다른 사람이 로그인해도 이전 사용자의 기념일/연속 기록 알림(아이 이름 포함)이 왔고, 새 사용자는 알림 켜기가 실패했음. 로그아웃 전에 구독 해제(서버 행 삭제 + 브라우저 구독 해제), 구독 저장 때 같은 endpoint 의 다른 사용자 행은 먼저 지움
+3. AI 채팅 답을 못 받아도 무료 횟수 차감: 모델/스트림 오류면 그 회차 사용 기록을 되돌림(사용자 역할엔 삭제 권한이 없어 service role 로 지움)
+4. 지난 날짜 기록이 추억 다시보기에 최대 1시간 늦게 반영: 기록 공용 무효화와 AI 채팅 기록 후 무효화에 memories 추가
+
+- 바뀐 것: `02_final/02.3_function/guard_profile_billing.sql`(새로), `02_final/02.4_trigger/profiles.sql`(새로), 변경 파일 `01.2_changes/023_guard_profile_billing.sql`, `src/lib/pushClient.ts`, `src/components/ui/LogoutButton.tsx`, `api/push/subscribe/route.ts`, `api/chat/route.ts`, `src/lib/queryInvalidation.ts`(+테스트), `chat/ChatConversation.tsx`
+- 검증: `npm test` 499개, `npm run lint`, 타입 검사, `npm run build` 통과. 023 은 PGlite 에서 두 번 실행해 재실행 안전, 사용자 역할의 plan/premium_until 변경 거절, 이름 변경과 service role 의 plan 변경은 허용 확인
+- 남긴 것(보고만): 기념일 푸시 cron 이 대상 사용자 id 를 한 번에 `.in()` 으로 보내 사용자 수백 명부터 실패 가능(지금 규모에선 문제 없음), 여러 아이 + 선택 없음 상태의 산책 자동 시작이 '아이 없음' 으로 저장될 수 있음, 프로필 전체 공개 읽기(`read_profiles using (true)`)로 다른 사용자의 요금제/알림 설정이 보임
+
+실행할 SQL
+- 023 (`01.2_changes/023_guard_profile_billing.sql`, 재실행 안전)
+
+확인할 것
+- [ ] 운영 DB 에서 023 실행 후, 결제 테스트(테스트 키)로 프리미엄 전환/갱신이 그대로 되는지
+- [ ] 로그아웃 후 다른 계정으로 로그인해 알림 켜기가 되고, 이전 계정 알림이 더 안 오는지
 
 ## 2026-11-23
 
