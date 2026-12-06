@@ -4,6 +4,7 @@ import { computeLogStreak } from '@/lib/utils'
 import { DAILY_LOG_CATEGORIES } from '@/lib/records'
 import { cronAuthError, kstDate } from '@/lib/cron'
 import { NextResponse } from 'next/server'
+import { fetchAllByIds } from '@/lib/batchQuery'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,10 +57,12 @@ export async function GET(req: Request) {
   }
 
   // 2) 대상 사용자가 돌보는 반려동물(공동 관리 포함) — pet_members 기준
-  const { data: members, error: memErr } = await admin
-    .from('pet_members')
-    .select('pet_id, user_id')
-    .in('user_id', targetUserIds)
+  // 대상이 많으면 .in() 주소가 길어지고 1000행에서 잘리므로 묶음/페이지로 나눠 읽는다
+  const { data: members, error: memErr } = await fetchAllByIds<{ pet_id: string; user_id: string }>(
+    targetUserIds,
+    (ids, from, to) => admin.from('pet_members').select('pet_id, user_id')
+      .in('user_id', ids).order('pet_id').order('user_id').range(from, to),
+  )
   if (memErr) {
     console.error('[streak-reminder] members select error:', memErr)
     return NextResponse.json({ error: memErr.message }, { status: 500 })
@@ -79,11 +82,14 @@ export async function GET(req: Request) {
 
   // 3) 반려동물별 생활기록 날짜 집합 + 이름
   const [{ data: recs, error: recErr }, { data: pets }] = await Promise.all([
-    admin.from('records').select('pet_id, event_on')
-      .in('pet_id', allPetIds)
-      .in('category', DAILY_LOG_CATEGORIES)
-      .gte('event_on', since),
-    admin.from('pets').select('id, name').in('id', allPetIds),
+    fetchAllByIds<{ pet_id: string; event_on: string }>(allPetIds, (ids, from, to) =>
+      admin.from('records').select('pet_id, event_on')
+        .in('pet_id', ids)
+        .in('category', DAILY_LOG_CATEGORIES)
+        .gte('event_on', since)
+        .order('id').range(from, to)),
+    fetchAllByIds<{ id: string; name: string }>(allPetIds, (ids, from, to) =>
+      admin.from('pets').select('id, name').in('id', ids).order('id').range(from, to)),
   ])
   if (recErr) {
     console.error('[streak-reminder] records select error:', recErr)

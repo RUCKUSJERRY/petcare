@@ -93,6 +93,14 @@ export default function NewPetPage() {
       setError(t('errCreateFailed'))
       return
     }
+    // 등록 때 넣은 몸무게를 첫 체중 기록으로도 남긴다. 기록이 없으면 몸무게 탭이 비어 보이고,
+    // 이후 잘못 넣은 기록을 지우면 프로필 몸무게까지 비워졌음. 실패해도 등록 자체는 유지.
+    const initialWeight = form.weight_kg ? parseFloat(form.weight_kg) : null
+    if (initialWeight && initialWeight > 0) {
+      const { error: wErr } = await supabase.from('weight_logs')
+        .insert({ pet_id: inserted.id, weight_kg: initialWeight, measured_on: todayKST() })
+      if (wErr) console.error('[pets/new] first weight log failed', wErr.message)
+    }
     queryClient.invalidateQueries({ queryKey: ['my-pets'] })
     // 방금 등록한 아이를 선택하고 그 아이의 상세로 보낸다. 예전엔 홈(/dashboard)으로 보내
     // 등록이 됐는지 확인이 어렵고, 2번째 이후로 등록한 아이는 자동 선택도 안 돼(1마리일 때만

@@ -84,10 +84,22 @@ export function computeUpcoming(rowsSortedByEventDesc: ScheduleRow[]): UpcomingI
   // 이를 보완: 반복이 아닌(recur_rule 없는) 기록 중 저장된 next_due_on 이 남아 있는데, 그 라인이
   // 위에서 한 번도 채택되지 못했다면(=예정이 통째로 드롭된 라인) 가장 최근 기록 1건을 되살린다.
   // 라인 키로 중복을 막으므로 제품·반복 라인(제목까지 키에 포함)에는 영향을 주지 않는다.
+  //
+  // 단, 그 예정일이 라인의 가장 최근 기록 날짜보다 뒤일 때만 되살린다. 예정일 당일이나 그 뒤에 같은
+  // 라인 기록이 생겼다면(예: 알림의 [완료] 가 예정일 없는 새 기록을 남김) 이미 처리된 예정이라,
+  // 되살리면 완료해도 '지남' 으로 영영 남는다. 제품 라인(제목까지 키)은 같은 제목의 새 기록이 곧
+  // 처리 완료이므로 되살리지 않는다.
+  const lineLatestOn = new Map<string, string>()
+  for (const r of rowsSortedByEventDesc) {
+    const key = scheduleLineKey(r.pet_id, r.category, r.title)
+    if (!lineLatestOn.has(key)) lineLatestOn.set(key, r.event_on)
+  }
   for (const r of rowsSortedByEventDesc) {
     if (r.recur_rule || !r.next_due_on) continue
+    if (PRODUCT_CATEGORIES.has(r.category)) continue
     const key = scheduleLineKey(r.pet_id, r.category, r.title)
     if (seenLines.has(key)) continue
+    if (r.next_due_on <= (lineLatestOn.get(key) ?? '')) continue
     const due = activeNextDue(r.event_on, r.recur_rule, r.next_due_on)
     if (!due) continue
     items.push({

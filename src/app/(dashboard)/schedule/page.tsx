@@ -147,7 +147,15 @@ export default function SchedulePage() {
       const all = (rows ?? []) as Row[]
 
       // 예정: 라인별 최신 기록 → 다음 예정일 산출 (홈과 동일한 공용 로직)
-      const upcoming: ScheduleItem[] = computeUpcoming(all as ScheduleRow[]).map(u => ({
+      // 위 전체 조회는 Supabase 최대 1000행에서 잘려, 기록이 많은 사용자는 오래된 라인(연 1회 접종 등)이
+      // 예정에서 사라졌다. 예정은 홈과 같은 pet_upcoming_rows(라인별 최신 + 후속 예정만) 로 계산하고,
+      // RPC 가 실패하면 예전처럼 전체 조회 결과로 계산한다.
+      const { data: upData, error: upErr } = await supabase.rpc('pet_upcoming_rows', { p_pet_ids: petIds })
+      const upRows: ScheduleRow[] = upErr
+        ? (all as ScheduleRow[])
+        : ((upData ?? []) as (ScheduleRow & { created_at: string })[])
+          .sort((a, b) => b.event_on.localeCompare(a.event_on) || b.created_at.localeCompare(a.created_at))
+      const upcoming: ScheduleItem[] = computeUpcoming(upRows).map(u => ({
         id: u.record_id, pet_id: u.pet_id, ...meta(u.pet_id),
         category: u.category, title: u.title, last_on: u.last_on, next_due_on: u.next_due_on,
         recur_rule: u.recur_rule,

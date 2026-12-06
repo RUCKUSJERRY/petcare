@@ -49,7 +49,7 @@ export function QuickRecordFab() {
   // 상세 입력(직접·스캔) 저장 후 공용 기록 캐시 무효화. 예전엔 today-timeline·record-feed·
   // care-schedule 만 손으로 나열해, 이 시트로 밥·물·배변을 기록하면 홈 '오늘 돌봄 N/4'·기분·연속
   // (today-log)·생활패턴·주간리포트·월간회고가 최대 staleTime 동안 옛값으로 남았다 - 단일 출처로 교정.
-  const afterRecord = () => invalidateRecordCaches(qc, selectedPetId)
+  const afterRecord = () => invalidateRecordCaches(qc, (selectedPetId && pets?.some(p => p.id === selectedPetId) ? selectedPetId : pets?.[0]?.id) ?? null)
 
   // 시트가 열려 있는 동안 배경 스크롤 잠금 + Esc 닫기
   useEffect(() => {
@@ -71,7 +71,11 @@ export function QuickRecordFab() {
   // 사라지는 깜빡임이 있어, 복원이 끝날 때까지 렌더를 미룬다.
   if (hidden || petList.length === 0 || !hydrated) return null
 
-  const activeId = selectedPetId && petList.some(p => p.id === selectedPetId) ? selectedPetId : null
+  // 여러 아이 + 선택 없음(전체 보기)이면 첫 아이를 기본 대상으로 잡는다. 예전엔 대상이 비어 있어
+  // 원탭 칩을 누르면 '아이를 먼저 선택' 안내만 뜨고 비용/몸무게/직접/스캔 타일도 숨어, 첫 탭이 항상
+  // 헛돌았다. 대상 칩이 강조돼 보이므로 다른 아이는 칩으로 바꾸면 됨.
+  const pickedId = selectedPetId && petList.some(p => p.id === selectedPetId) ? selectedPetId : null
+  const activeId = pickedId ?? petList[0].id
 
   // 온보딩 투어 중에는 아래 '중복이라 숨김' 규칙을 건너뛴다 — 투어의 '＋기록' 단계가
   // 이 FAB([data-tour="quick-record"])을 스포트라이트로 짚는데, 최초 투어는 첫 아이 등록 직후
@@ -80,7 +84,7 @@ export function QuickRecordFab() {
     // 홈(/dashboard)에서는 선택한 아이 요약 카드에 동일한 빠른 기록이 이미 인라인으로 있으므로
     // FAB이 중복 — 단, 아이가 선택된 경우에만 숨긴다. 다견 사용자가 아무 아이도 선택하지 않은
     // 상태(요약 카드 미표시)에서는 홈에 기록 진입점이 전혀 없으므로 FAB을 노출한다(바텀시트에 아이 선택 포함).
-    if (pathname === '/dashboard' && activeId) return null
+    if (pathname === '/dashboard' && pickedId) return null
 
     // 아이 상세(/pets/[id])도 동일한 원탭 기록 UI(QuickLogBar+직접기록+스캔)를 카드로 인라인 제공하고,
     // 이 페이지는 보고 있는 아이가 고정돼 있다. 여기서 FAB 시트를 열면 (선택 아이가 상세의 아이와
