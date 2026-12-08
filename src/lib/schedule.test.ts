@@ -118,4 +118,21 @@ describe('computeUpcoming', () => {
     expect(out[0].record_id).toBe('shot2')
     expect(out[0].next_due_on).toBe('2027-01-10')
   })
+  it('[완료] 로 남긴 예정일 없는 기록은 그 라인 예정을 닫는다 (제품 라인)', () => {
+    // 회귀 방지: 알림의 [완료] 가 예정일 없는 새 기록을 남기면, 예전 기록의 예정일이 되살아나
+    // '지남' 으로 영영 남았음.
+    const rows: ScheduleRow[] = [
+      { id: 'done', pet_id: 'p1', category: '접종', title: '광견병', event_on: '2026-01-10', next_due_on: null, recur_rule: null },
+      { id: 'shot1', pet_id: 'p1', category: '접종', title: '광견병', event_on: '2025-01-10', next_due_on: '2026-01-10', recur_rule: null },
+    ]
+    expect(computeUpcoming(rows)).toEqual([])
+  })
+
+  it('[완료] 로 남긴 기록은 비제품 라인 예정도 닫는다 (예정일 당일 이후 기록)', () => {
+    const rows: ScheduleRow[] = [
+      { id: 'done', pet_id: 'p1', category: '건강검진', title: '건강검진', event_on: '2026-03-02', next_due_on: null, recur_rule: null },
+      { id: 'old', pet_id: 'p1', category: '건강검진', title: '건강검진', event_on: '2025-09-01', next_due_on: '2026-03-01', recur_rule: null },
+    ]
+    expect(computeUpcoming(rows)).toEqual([])
+  })
 })

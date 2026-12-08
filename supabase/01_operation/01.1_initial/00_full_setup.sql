@@ -2,7 +2,7 @@
 --  00_full_setup.sql  — 신규 DB 통합 세팅본 (자동 생성)
 --  ⚠ 직접 수정하지 마세요. supabase/02_final/* 를 수정한 뒤
 --     `npm run db:build` 로 재생성합니다.
---  생성 시각: 2026-11-29T23:06:33.593Z
+--  생성 시각: 2026-12-06T23:15:10.259Z
 -- =============================================================
 
 
@@ -929,6 +929,25 @@ returns json language sql security definer set search_path = public stable as $$
   where inv.token = p_token;
 $$;
 
+-- ── 02.3_function/guard_pet_owner.sql ──
+-- guard_pet_owner : pets.user_id(명의)를 앱 사용자가 직접 못 바꾸게 막는 트리거 함수
+-- pets_member_update 정책은 컬럼을 가리지 않아, 공동관리 구성원이 브라우저에서 user_id 를 자기 것으로 바꾼 뒤
+-- pets_owner_delete 의 user_id = auth.uid() 조건으로 아이와 모든 기록을 삭제할 수 있었음.
+-- 명의 이전은 transfer_pet_ownership(security definer) 로만 함. 앱 사용자 역할(authenticated, anon)만 거절.
+create or replace function public.guard_pet_owner()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and new.user_id is distinct from old.user_id then
+    raise exception 'pet owner is read-only' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
 -- ── 02.3_function/guard_profile_billing.sql ──
 -- guard_profile_billing : profiles.plan / premium_until 은 서버(service role, SQL 편집기)만 바꿀 수 있게 막는 트리거 함수
 -- update_own_profile 정책은 컬럼을 가리지 않아, 브라우저에서 본인 행의 plan 을 'premium' 으로 바꿀 수 있었음.
@@ -1289,6 +1308,11 @@ create trigger trg_touch_lost before update on public.lost_pets
 drop trigger if exists trg_pet_owner_member on public.pets;
 create trigger trg_pet_owner_member after insert on public.pets
   for each row execute function public.add_owner_member();
+
+-- pets : 명의(user_id) 직접 변경 차단 (이전은 transfer_pet_ownership 으로만)
+drop trigger if exists trg_guard_pet_owner on public.pets;
+create trigger trg_guard_pet_owner before update on public.pets
+  for each row execute function public.guard_pet_owner();
 
 -- ── 02.4_trigger/post_likes.sql ──
 -- post_likes : 좋아요 수 동기화 + 알림 생성/제거 트리거

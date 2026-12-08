@@ -79,7 +79,9 @@ export function WeightSection({ petId, defaultOpen = false }: { petId: string; d
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
-    await supabase.from('pets').update({ weight_kg: latest?.weight_kg ?? null }).eq('id', petId)
+    // 남은 기록이 없으면 손대지 않는다 (등록 때 넣은 몸무게만 있던 아이는 기록이 없을 수 있어,
+    // 비우면 프로필/사료 계산기의 몸무게가 사라짐)
+    if (latest) await supabase.from('pets').update({ weight_kg: latest.weight_kg }).eq('id', petId)
     qc.invalidateQueries({ queryKey: ['pet', petId] })
     qc.invalidateQueries({ queryKey: ['my-pets'] })
   }

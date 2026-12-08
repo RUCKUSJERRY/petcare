@@ -4,6 +4,7 @@ import { cronAuthError, kstDate } from '@/lib/cron'
 import { computeWeeklyRecap, hasRecapActivity, type RecapRecord, type RecapWalk } from '@/lib/weeklyRecap'
 import { formatDistance, formatWon, isoToKstDate } from '@/lib/utils'
 import { NextResponse } from 'next/server'
+import { fetchAllByIds } from '@/lib/batchQuery'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,10 +54,12 @@ export async function GET(req: Request) {
   }
 
   // 2) 대상 사용자가 돌보는 반려동물(공동 관리 포함) — pet_members 기준
-  const { data: members, error: memErr } = await admin
-    .from('pet_members')
-    .select('pet_id, user_id')
-    .in('user_id', targetUserIds)
+  // 대상이 많으면 .in() 주소가 길어지고 1000행에서 잘리므로 묶음/페이지로 나눠 읽는다
+  const { data: members, error: memErr } = await fetchAllByIds<{ pet_id: string; user_id: string }>(
+    targetUserIds,
+    (ids, from, to) => admin.from('pet_members').select('pet_id, user_id')
+      .in('user_id', ids).order('pet_id').order('user_id').range(from, to),
+  )
   if (memErr) {
     console.error('[weekly-report] members select error:', memErr)
     return NextResponse.json({ error: memErr.message }, { status: 500 })
@@ -76,13 +79,15 @@ export async function GET(req: Request) {
 
   // 3) 최근 7일 산책·기록을 반려동물별로 모아둔다 (기간으로 걸러 가볍게 조회)
   const [{ data: walks, error: walkErr }, { data: recs, error: recErr }] = await Promise.all([
-    admin.from('walks').select('pet_id, duration_s, distance_m, started_at')
-      .in('pet_id', allPetIds).gte('started_at', weekStartIso),
+    fetchAllByIds<{ pet_id: string; duration_s: number; distance_m: number; started_at: string }>(
+      allPetIds, (ids, from, to) => admin.from('walks').select('pet_id, duration_s, distance_m, started_at')
+        .in('pet_id', ids).gte('started_at', weekStartIso).order('id').range(from, to)),
     // event_on 은 사용자가 고르는 값이라 미래 날짜(예정 진료·미리 입력한 기록)일 수 있다.
     // 상한(오늘)을 두지 않으면 이번 주 지출·기록·함께한 날이 미래 기록으로 부풀려진다.
     // (산책은 started_at 절대시각으로 걸러 이미 안전 — 기록 쪽만 상한을 건다.)
-    admin.from('records').select('pet_id, category, cost, event_on')
-      .in('pet_id', allPetIds).gte('event_on', weekStart).lte('event_on', today),
+    fetchAllByIds<{ pet_id: string; category: string; cost: number | null; event_on: string }>(
+      allPetIds, (ids, from, to) => admin.from('records').select('pet_id, category, cost, event_on')
+        .in('pet_id', ids).gte('event_on', weekStart).lte('event_on', today).order('id').range(from, to)),
   ])
   if (walkErr || recErr) {
     console.error('[weekly-report] activity select error:', walkErr ?? recErr)

@@ -1,4 +1,5 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { isUserPremiumServer } from '@/lib/plan'
 import { getFreeOcrMonthlyServer, getOcrProviderOrderServer, type OcrProvider } from '@/lib/settings'
 import { todayKST } from '@/lib/utils'
@@ -494,8 +495,15 @@ export async function POST(req: Request) {
   //  - 'not_configured': 모델이 안 돌았으니 과금 없음 → 예약 취소.
   //  - 성공/'failed'(모델이 실행됨): provider 가 실행되어 과금 → 예약 유지.
   const costIncurred = 'records' in result || result.error === 'failed'
+  // ai_usage 에는 사용자 삭제 정책이 없어 세션 클라이언트로 지우면 0행으로 조용히 실패한다
+  // (채팅 환불과 같이 service role 로 지움).
   if (!costIncurred && usageRow) {
-    await supabase.from('ai_usage').delete().eq('id', usageRow.id)
+    try {
+      const { error: refundErr } = await createAdminClient().from('ai_usage').delete().eq('id', usageRow.id)
+      if (refundErr) console.error('[ocr] usage refund failed', refundErr.message)
+    } catch (e) {
+      console.error('[ocr] usage refund failed', e)
+    }
   }
 
   if ('records' in result) {

@@ -5,6 +5,7 @@ import { cronAuthError, kstDate } from '@/lib/cron'
 import { computeUpcoming, type ScheduleRow } from '@/lib/schedule'
 import type { RecordCategory } from '@/types'
 import { NextResponse } from 'next/server'
+import { fetchAllByIds } from '@/lib/batchQuery'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,17 +37,27 @@ export async function GET(req: Request) {
   // (2) 반복 규칙이 있는 기록을 가진 반려동물. 반복 기록의 next_due_on 은 생성 시점 값에 고정돼
   // 있어(완료 탭 전까지 갱신 안 됨) 정적 범위 필터로는 두 번째 발생부터 빠진다 — 앱 화면은
   // event_on+recur_rule 로 다음 발생일을 굴려서 계속 보여주므로 반복 기록은 모두 후보로 본다.
-  const { data: candidates, error: candErr } = await admin
-    .from('records')
-    .select('pet_id')
-    .or(`and(next_due_on.gte.${today},next_due_on.lte.${tomorrow}),recur_rule.not.is.null`)
+  // 1000행에서 잘리면 뒤쪽 반려동물이 후보에서 빠지므로 페이지를 넘겨 끝까지 읽는다
+  const candidates: { pet_id: string }[] = []
+  let candErr: { message: string } | null = null
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error } = await admin
+      .from('records')
+      .select('pet_id')
+      .or(`and(next_due_on.gte.${today},next_due_on.lte.${tomorrow}),recur_rule.not.is.null`)
+      .order('id')
+      .range(from, from + 999)
+    if (error) { candErr = error; break }
+    candidates.push(...((page ?? []) as { pet_id: string }[]))
+    if ((page ?? []).length < 1000) break
+  }
 
   if (candErr) {
     console.error('[care-reminders] candidate select error:', candErr)
     return NextResponse.json({ error: candErr.message }, { status: 500 })
   }
 
-  const candidatePetIds = Array.from(new Set((candidates ?? []).map(c => c.pet_id as string)))
+  const candidatePetIds = Array.from(new Set(candidates.map(c => c.pet_id)))
   if (candidatePetIds.length === 0) {
     const result = { processed: 0, sent: 0, force }
     console.log('[care-reminders]', JSON.stringify(result))
@@ -57,10 +68,13 @@ export async function GET(req: Request) {
   // (후보 조회만으로 계산하면, 최근에 처리된 비반복 1회성 기록이 오늘~내일 창 밖이라 빠져서
   //  같은 라인의 오래된 반복 기록이 '최신'으로 오인 → 이미 처리된 일정에 리마인더가 잘못 나갈 수
   //  있다. 앱 화면(computeUpcoming)은 전체 기록을 읽으므로 리마인더도 동일 기준을 쓴다.)
-  const { data, error } = await admin
-    .from('records')
-    .select('id, pet_id, category, title, event_on, next_due_on, recur_rule, last_reminded_on, created_at, pet:pets(user_id, name)')
-    .in('pet_id', candidatePetIds)
+  // 기록이 1000행을 넘으면 오류 없이 잘려 '최신 기록' 판정이 틀어지므로 끝까지 페이지로 읽는다
+  const { data, error } = await fetchAllByIds(
+    candidatePetIds,
+    (ids, from, to) => admin.from('records')
+      .select('id, pet_id, category, title, event_on, next_due_on, recur_rule, last_reminded_on, created_at, pet:pets(user_id, name)')
+      .in('pet_id', ids).order('id').range(from, to),
+  )
 
   if (error) {
     console.error('[care-reminders] select error:', error)
@@ -122,10 +136,11 @@ export async function GET(req: Request) {
   const petIds = Array.from(new Set(rows.map(r => r.pet_id)))
   const membersByPet = new Map<string, string[]>()
   if (petIds.length > 0) {
-    const { data: members } = await admin
-      .from('pet_members')
-      .select('pet_id, user_id')
-      .in('pet_id', petIds)
+    const { data: members } = await fetchAllByIds<{ pet_id: string; user_id: string }>(
+      petIds,
+      (ids, from, to) => admin.from('pet_members').select('pet_id, user_id')
+        .in('pet_id', ids).order('pet_id').order('user_id').range(from, to),
+    )
     for (const m of (members ?? []) as { pet_id: string; user_id: string }[]) {
       const list = membersByPet.get(m.pet_id) ?? []
       list.push(m.user_id)

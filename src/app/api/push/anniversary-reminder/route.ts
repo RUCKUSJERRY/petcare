@@ -4,6 +4,7 @@ import { cronAuthError, kstDate } from '@/lib/cron'
 import { getAnniversaryPushActiveServer } from '@/lib/settings'
 import { anniversariesToday, formatAnniversaryPush, type AnniversaryPushItem } from '@/lib/anniversary'
 import { NextResponse } from 'next/server'
+import { fetchAllByIds } from '@/lib/batchQuery'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,10 +60,12 @@ export async function GET(req: Request) {
   }
 
   // 2) 대상 사용자가 돌보는 반려동물(공동 관리 포함) — pet_members 기준
-  const { data: members, error: memErr } = await admin
-    .from('pet_members')
-    .select('pet_id, user_id')
-    .in('user_id', targetUserIds)
+  // 대상이 많으면 .in() 주소가 길어지고 1000행에서 잘리므로 묶음/페이지로 나눠 읽는다
+  const { data: members, error: memErr } = await fetchAllByIds<{ pet_id: string; user_id: string }>(
+    targetUserIds,
+    (ids, from, to) => admin.from('pet_members').select('pet_id, user_id')
+      .in('user_id', ids).order('pet_id').order('user_id').range(from, to),
+  )
   if (memErr) {
     console.error('[anniversary-reminder] members select error:', memErr)
     return NextResponse.json({ error: memErr.message }, { status: 500 })
@@ -81,18 +84,20 @@ export async function GET(req: Request) {
   }
 
   // 3) 반려동물별 생일/입양일 정보
-  const { data: pets, error: petErr } = await admin
-    .from('pets')
-    .select('id, name, birth_year, birth_month, birth_day, adopted_on')
-    .in('id', allPetIds)
-  if (petErr) {
-    console.error('[anniversary-reminder] pets select error:', petErr)
-    return NextResponse.json({ error: petErr.message }, { status: 500 })
-  }
   type PetRow = {
     id: string; name: string
     birth_year: number | null; birth_month: number | null; birth_day: number | null
     adopted_on: string | null
+  }
+  const { data: pets, error: petErr } = await fetchAllByIds<PetRow>(
+    allPetIds,
+    (ids, from, to) => admin.from('pets')
+      .select('id, name, birth_year, birth_month, birth_day, adopted_on')
+      .in('id', ids).order('id').range(from, to),
+  )
+  if (petErr) {
+    console.error('[anniversary-reminder] pets select error:', petErr)
+    return NextResponse.json({ error: petErr.message }, { status: 500 })
   }
   const petById = new Map<string, PetRow>((pets ?? []).map((p: PetRow) => [p.id, p]))
 
