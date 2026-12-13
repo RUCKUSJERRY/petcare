@@ -1,6 +1,7 @@
 'use client'
 
 import { createClient } from '@/lib/supabase/client'
+import { fetchAllByIds } from '@/lib/batchQuery'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -227,11 +228,15 @@ export default function SchedulePage() {
       const petIds = scopePetId ? [scopePetId] : Array.from(new Set(history.map(h => h.pet_id)))
       let rows: ExportRecord[] = []
       if (petIds.length > 0) {
-        const { data } = await supabase
+        // 병원 제출용 문서라 빠짐없이: 한 번에 1000행에서 잘리던 것을 페이지로 끝까지 읽는다
+        // (매일 밥/물을 기록하면 몇 달 만에 1000행을 넘어 오래된 접종/진료 이력이 문서에서 빠졌음)
+        const { data } = await fetchAllByIds(petIds, (chunk, from, to) => supabase
           .from('records')
           .select('category, title, event_on, place_name, cost, memo, pet:pets(name)')
-          .in('pet_id', petIds)
+          .in('pet_id', chunk)
           .order('event_on', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to))
         rows = ((data ?? []) as unknown as Array<{
           category: string; title: string; event_on: string
           place_name: string | null; cost: number | null; memo: string | null
@@ -240,7 +245,7 @@ export default function SchedulePage() {
           pet_name: r.pet?.name ?? '',
           category: r.category, title: r.title, event_on: r.event_on,
           place_name: r.place_name, cost: r.cost, memo: r.memo,
-        }))
+        })).sort((a, b) => b.event_on.localeCompare(a.event_on))
       }
       const heading = selectedName ? t('exportHeadingPet', { name: selectedName }) : t('exportHeadingAll')
       // 프리미엄은 워터마크 없는 제출용 문서, 무료는 워터마크 포함(유료 가치 차등)

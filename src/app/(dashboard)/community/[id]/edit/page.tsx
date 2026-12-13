@@ -80,7 +80,7 @@ export default function EditPostPage({ params }: { params: { id: string } }) {
     form.content !== init.content || form.breed_id !== init.breed_id ||
     imageUrls.join(',') !== init.images
   )
-  const { promptLeave, confirmLeave, cancelLeave } = useUnsavedGuard(dirty)
+  const { promptLeave, confirmLeave, cancelLeave, leaveAfterSave } = useUnsavedGuard(dirty)
 
   // 견종 태그 추천용 — 앱 전역과 동일한 공용 캐시('my-pets')를 그대로 쓴다(교차 오염 방지).
   const { data: pets } = useMyPets()
@@ -115,7 +115,8 @@ export default function EditPostPage({ params }: { params: { id: string } }) {
       setError(t('updateFailed'))
       return
     }
-    router.push(`/community/${params.id}`)
+    // 뒤로가기로 작성 폼이 다시 뜨지 않게 폼 자리를 결과 화면으로 바꾼다 (useUnsavedGuard)
+    leaveAfterSave(() => router.replace(`/community/${params.id}`))
     router.refresh()
   }
 

@@ -39,7 +39,7 @@ export default function NewPostPage() {
   const dirty = !saving && (
     !!form.title.trim() || !!form.content.trim() || !!form.category || imageUrls.length > 0
   )
-  const { promptLeave, confirmLeave, cancelLeave } = useUnsavedGuard(dirty)
+  const { promptLeave, confirmLeave, cancelLeave, leaveAfterSave } = useUnsavedGuard(dirty)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -77,7 +77,8 @@ export default function NewPostPage() {
       setError(t('createFailed'))
       return
     }
-    router.push(`/community/${data!.id}`)
+    // 뒤로가기로 작성 폼이 다시 뜨지 않게 폼 자리를 결과 화면으로 바꾼다 (useUnsavedGuard)
+    leaveAfterSave(() => router.replace(`/community/${data!.id}`))
     router.refresh()
   }
 

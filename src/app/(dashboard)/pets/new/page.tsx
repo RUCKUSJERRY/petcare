@@ -50,7 +50,7 @@ export default function NewPetPage() {
     !!form.birth_day || !!form.adopted_on || !!form.gender || !!form.weight_kg || !!photoUrl ||
     careType !== 'own' || ageUnknown
   )
-  const { promptLeave, confirmLeave, cancelLeave } = useUnsavedGuard(dirty)
+  const { promptLeave, confirmLeave, cancelLeave, leaveAfterSave } = useUnsavedGuard(dirty)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -88,11 +88,12 @@ export default function NewPetPage() {
       species,
       care_type: careType,
     }).select('id').single()
-    setSaving(false)
     if (insErr || !inserted) {
+      setSaving(false)
       setError(t('errCreateFailed'))
       return
     }
+    // 저장 버튼은 화면을 떠날 때까지 잠가 둔다(첫 체중 기록/이동 사이 다시 눌러 두 번 등록되는 틈 차단)
     // 등록 때 넣은 몸무게를 첫 체중 기록으로도 남긴다. 기록이 없으면 몸무게 탭이 비어 보이고,
     // 이후 잘못 넣은 기록을 지우면 프로필 몸무게까지 비워졌음. 실패해도 등록 자체는 유지.
     const initialWeight = form.weight_kg ? parseFloat(form.weight_kg) : null
@@ -106,7 +107,9 @@ export default function NewPetPage() {
     // 등록이 됐는지 확인이 어렵고, 2번째 이후로 등록한 아이는 자동 선택도 안 돼(1마리일 때만
     // 헤더가 자동 선택) 방금 만든 아이가 선택되지 않은 채 홈에 떨어졌다.
     setSelectedPetId(inserted.id)
-    router.push(`/pets/${inserted.id}`)
+    // ?welcome=1: 상세 맨 위에 '첫 기록' 카드를 띄워 등록 직후 바로 기록으로 이어지게 한다(온보딩 퍼널).
+    // 뒤로가기로 빈 등록 폼이 다시 뜨지 않게 폼 자리를 상세로 바꾼다
+    leaveAfterSave(() => router.replace(`/pets/${inserted.id}?welcome=1`))
   }
 
   const set = (k: string, v: string) => {

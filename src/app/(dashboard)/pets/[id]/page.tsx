@@ -37,6 +37,9 @@ export default function PetDetailPage({ params }: { params: { id: string } }) {
   const addTarget = searchParams.get('add')
   // 홈 '추억 다시보기' 기록 타일에서 ?record=id 로 진입하면 그 기록 상세 모달을 바로 연다.
   const recordParam = searchParams.get('record')
+  // 새 아이 등록 직후(?welcome=1)엔 기록 영역이 화면 아래쪽이라 첫 기록까지 스크롤이 필요했다.
+  // 맨 위에 원탭 기록 카드를 띄워 등록 > 첫 기록 이탈을 줄인다. 기록하면 완료 안내로 바뀐다.
+  const [welcome, setWelcome] = useState<null | 'ask' | 'done'>(searchParams.get('welcome') === '1' ? 'ask' : null)
   const weightRef = useRef<HTMLDivElement>(null)
   const membersRef = useRef<HTMLDivElement>(null)
   const supabase = createClient()
@@ -127,6 +130,11 @@ export default function PetDetailPage({ params }: { params: { id: string } }) {
       return () => clearTimeout(t)
     }
   }, [pet, addTarget])
+
+  // ?welcome=1 은 한 번만 쓰고 주소에서 지운다(새로고침/뒤로가기로 다시 뜨지 않게).
+  useEffect(() => {
+    if (searchParams.get('welcome') === '1') router.replace(`/pets/${params.id}`, { scroll: false })
+  }, [searchParams, router, params.id])
 
   // ?record=id 진입 시 그 기록 상세 모달을 연다(추억 타일 딥링크). URL 은 한 번만 반영.
   useEffect(() => {
@@ -301,6 +309,27 @@ export default function PetDetailPage({ params }: { params: { id: string } }) {
           </button>
         )}
       </div>
+
+      {welcome && !editing && (
+        <div className="card border border-primary-200 bg-primary-50 space-y-2" role="region" aria-label={t('recordSection')}>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-semibold text-gray-900">
+              {welcome === 'ask' ? t('welcomeTitle', { name: pet.name }) : t('welcomeDone')}
+            </p>
+            <button type="button" onClick={() => setWelcome(null)}
+              className="text-xs text-gray-500 shrink-0 min-h-[32px] px-1">
+              {t('welcomeClose')}
+            </button>
+          </div>
+          {welcome === 'ask' && <p className="text-xs text-gray-600">{t('welcomeDesc')}</p>}
+          {/* 완료 후에도 바를 유지해야 방금 기록의 되돌리기 토스트가 사라지지 않는다. */}
+          <QuickLogBar
+            petId={params.id}
+            onOpenDetail={setDetailId}
+            onLogged={() => { afterRecord(); setWelcome('done') }}
+          />
+        </div>
+      )}
 
       {/* 프로필 카드 */}
       {!editing ? (
