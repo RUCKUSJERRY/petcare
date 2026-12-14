@@ -44,7 +44,7 @@ export default function NewLostPage() {
     photoUrls.length > 0 || !!form.name.trim() || !!form.description.trim() ||
     !!form.contact.trim() || !!query.trim() || form.gender !== '' || form.species !== 'dog'
   )
-  const { promptLeave, confirmLeave, cancelLeave } = useUnsavedGuard(dirty)
+  const { promptLeave, confirmLeave, cancelLeave, leaveAfterSave } = useUnsavedGuard(dirty)
 
   // 지도: 탭해서 위치 핀 지정 + 역지오코딩으로 지역명
   const { containerRef: mapRef, status: mapStatus } = useKakaoMap((maps, el) => {
@@ -126,7 +126,8 @@ export default function NewLostPage() {
     setSaving(false)
     if (insErr || !data) { setError(t('errorSubmitFailed')); return }
     qc.invalidateQueries({ queryKey: ['lost-pets'] })
-    router.push(`/lost/${(data as { id: string }).id}`)
+    // 뒤로가기로 작성 폼이 다시 뜨지 않게 폼 자리를 결과 화면으로 바꾼다 (useUnsavedGuard)
+    leaveAfterSave(() => router.replace(`/lost/${(data as { id: string }).id}`))
   }
 
   return (

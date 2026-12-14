@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import { useMyPets } from '@/hooks/useMyPets'
 import { PetAvatar } from '@/components/ui/PetAvatar'
 import { RECORD_CATEGORIES, defaultRecordTitle } from '@/lib/records'
+import { recurrenceFor } from '@/lib/careActions'
 import { careCategoryIcon, todayKST } from '@/lib/utils'
 import type { RecordCategory } from '@/types'
 
@@ -61,12 +62,15 @@ export function QuickCostModal({
     if (!won || won <= 0) { setError(t('quickCostAmountRequired')); return }
     if (!targetPet) { setError(t('quickCostPetRequired')); return }
     setSaving(true); setError(null)
+    // 미용/진료 등 반복 일정 카테고리면 반복을 이어받는다 (지출 기록이 반복 일정을 지우던 문제)
+    const carry = await recurrenceFor(supabase, targetPet, category, defaultRecordTitle(category), date)
     const { error: insErr } = await supabase.from('records').insert({
       pet_id: targetPet,
       category,
       title: defaultRecordTitle(category),
       event_on: date,
       cost: won,
+      ...carry,
     })
     setSaving(false)
     if (insErr) { setError(t('quickCostSaveFailed')); return }

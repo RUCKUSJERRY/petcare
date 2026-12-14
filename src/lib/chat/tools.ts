@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RecordCategory } from '@/types'
 import { RECORD_CATEGORIES, DAILY_LOG_SET } from '@/lib/records'
-import { logManualWalk } from '@/lib/careActions'
+import { logManualWalk, recurrenceFor } from '@/lib/careActions'
 import { todayKST } from '@/lib/utils'
 import { summarizeWalks, type WalkLike } from '@/lib/walkStats'
 import { aggregateCostStats, type CostRecord } from '@/lib/costStats'
@@ -69,6 +69,8 @@ export function buildChatTools(supabase: SupabaseClient, pets: ChatToolPet[]) {
         } else if (DAILY_LOG_SET.has(cat as RecordCategory)) {
           eventAt = eventOn === todayKST() ? new Date().toISOString() : `${eventOn}T09:00:00+09:00`
         }
+        // 일정 카테고리(목욕/미용/접종 등)면 반복 일정을 이어받는다 (채팅 기록이 반복 일정을 지우던 문제)
+        const carry = await recurrenceFor(supabase, r.pet.id, cat, cat, eventOn)
         const { error } = await supabase.from('records').insert({
           pet_id: r.pet.id,
           category: cat,
@@ -76,6 +78,7 @@ export function buildChatTools(supabase: SupabaseClient, pets: ChatToolPet[]) {
           event_on: eventOn,
           event_at: eventAt,
           memo: memo ?? null,
+          ...carry,
         })
         if (error) return { ok: false, message: '저장에 실패했어요. 잠시 후 다시 시도해 주세요.' }
         // time 은 실제 반영된 값만 돌려준다 — 잘못된 입력("29:75")을 확인 메시지에 그대로 되풀이하지 않도록.

@@ -2,7 +2,7 @@
 --  00_full_setup.sql  — 신규 DB 통합 세팅본 (자동 생성)
 --  ⚠ 직접 수정하지 마세요. supabase/02_final/* 를 수정한 뒤
 --     `npm run db:build` 로 재생성합니다.
---  생성 시각: 2026-12-06T23:15:10.259Z
+--  생성 시각: 2026-12-14T04:29:34.476Z
 -- =============================================================
 
 
@@ -883,13 +883,19 @@ create index if not exists idx_weight_logs_pet on public.weight_logs (pet_id, me
 
 -- ── 02.3_function/accept_pet_invitation.sql ──
 -- accept_pet_invitation : 초대 수락 → 구성원으로 등록
+--  이미 보호자(소유자)이거나 구성원이면 초대를 쓰지 않고 그 아이 id 만 돌려줌
+--  (소유자가 링크를 눌러 보거나 기존 구성원이 열면 링크가 '사용됨' 이 되어 정작 초대받은 사람이 못 썼음)
 create or replace function public.accept_pet_invitation(p_token uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_pet uuid; v_status text; v_exp timestamptz;
 begin
   select pet_id, status, expires_at into v_pet, v_status, v_exp
-  from public.pet_invitations where token = p_token;
+  from public.pet_invitations where token = p_token for update;
   if v_pet is null then raise exception 'invalid_invitation'; end if;
+  if exists (select 1 from public.pets where id = v_pet and user_id = auth.uid())
+     or exists (select 1 from public.pet_members where pet_id = v_pet and user_id = auth.uid()) then
+    return v_pet;
+  end if;
   if v_status <> 'pending' then raise exception 'not_pending'; end if;
   if v_exp < now() then raise exception 'expired'; end if;
   insert into public.pet_members (pet_id, user_id, role)
@@ -1771,16 +1777,17 @@ create policy "walk_likes_delete_own" on public.walk_likes for delete
   using (auth.uid() = user_id);
 
 -- ── 02.6_policy/walks.sql ──
--- walks : RLS (본인 기록 + 공유 기록 조회, 본인만 생성/수정/삭제)
+-- walks : RLS (본인 기록 + 공개 기록 + 공동관리 중인 아이의 산책 조회, 본인만 생성/수정/삭제)
+--  공동관리 가족끼리 산책이 안 보여 홈 '오늘 산책', 주간 리포트, 캐릭터 레벨이 가족마다 달랐음 (기록은 공유되는데 산책만 아니었음)
 alter table public.walks enable row level security;
 drop policy if exists "walks_select" on public.walks;
 drop policy if exists "walks_insert_own" on public.walks;
 drop policy if exists "walks_update_own" on public.walks;
 drop policy if exists "walks_delete_own" on public.walks;
 create policy "walks_select" on public.walks for select
-  using (auth.uid() = user_id or is_public = true);
+  using (auth.uid() = user_id or is_public = true or (pet_id is not null and public.is_pet_member(pet_id)));
 create policy "walks_insert_own" on public.walks for insert
-  with check (auth.uid() = user_id);
+  with check (auth.uid() = user_id and (pet_id is null or public.is_pet_member(pet_id)));
 create policy "walks_update_own" on public.walks for update
   using (auth.uid() = user_id);
 create policy "walks_delete_own" on public.walks for delete

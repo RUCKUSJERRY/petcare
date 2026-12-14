@@ -1,4 +1,5 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server'
+import { fetchAllByIds } from '@/lib/batchQuery'
 import { timeAgo, categoryColor, todayKST, addDays, daysUntil, computeLogStreak } from '@/lib/utils'
 import { DAILY_LOG_CATEGORIES } from '@/lib/records'
 import { computeUpcoming, type ScheduleRow } from '@/lib/schedule'
@@ -82,12 +83,17 @@ export default async function DashboardPage() {
 
     // 연속 기록: 생활기록 카테고리만, 최근 STREAK_WINDOW_DAYS 로 범위를 좁혀 조회(무제한 방지).
     // 이보다 긴 연속은 이 창으로 제한되지만 홈 배지 목적엔 충분(streak-reminder cron 과 동일 기준).
-    const { data: logData } = await supabase
+    // 여러 아이를 하루 여러 번 기록하면 60일에 1000행을 넘어 임의 행이 잘리고 연속이 끊겨 보였음
+    // (푸시는 끝까지 읽어 'N일 연속' 이 홈과 달랐음). 정렬 + 페이지로 끝까지 읽는다
+    const { data: logData } = await fetchAllByIds(petIds, (chunk, from, to) => supabase
       .from('records')
       .select('pet_id, event_on')
-      .in('pet_id', petIds)
+      .in('pet_id', chunk)
       .in('category', DAILY_LOG_CATEGORIES)
       .gte('event_on', addDays(todayStr, -STREAK_WINDOW_DAYS))
+      .order('event_on', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to))
     const logDatesByPet = new Map<string, Set<string>>()
     for (const r of (logData ?? []) as { pet_id: string; event_on: string }[]) {
       let set = logDatesByPet.get(r.pet_id)

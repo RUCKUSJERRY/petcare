@@ -1043,6 +1043,10 @@
     "remainingUpsell": "무제한으로"
   },
   "petDetail": {
+    "welcomeTitle": "{name} 등록 완료! 첫 기록을 남겨 볼까요?",
+    "welcomeDesc": "오늘 한 일을 한 번만 눌러 보세요. 기록이 쌓이면 생활 패턴과 주간 리포트를 만들어 드려요.",
+    "welcomeDone": "첫 기록 완료! 내일도 기록하면 연속 기록이 시작돼요.",
+    "welcomeClose": "닫기",
     "recordSection": "기록",
     "recordManual": "직접 기록",
     "recordScan": "스캔",

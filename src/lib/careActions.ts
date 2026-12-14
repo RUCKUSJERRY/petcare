@@ -2,6 +2,42 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RecordCategory } from '@/types'
 import { nextOccurrence, parseRule, parseYMD, ymd } from './recurrence'
 import { todayKST } from './utils'
+import { DAILY_LOG_SET, PRODUCT_CATEGORIES } from './records'
+
+/**
+ * 반복 일정 이어받기 (순수 로직).
+ * 일정은 라인(아이+카테고리, 제품 카테고리는 +항목명)별 최신 기록 기준이라, 원탭/간편 지출/AI 채팅처럼
+ * 반복 규칙 없이 남긴 기록이 최신이 되면 '2주마다 목욕', '매월 심장사상충' 같은 반복 일정이
+ * 일정 화면, 홈 알림, 케어 푸시에서 통째로 사라졌음. 라인의 최신 기록이 반복이면 그 규칙을 이어받아
+ * 이번 기록 기준으로 다음 예정일을 굴린다 (일정에서 [완료]를 누른 것과 같은 결과).
+ * 새 기록이 최신이 아니면(과거 날짜 입력) 일정에 영향이 없으므로 아무것도 붙이지 않는다.
+ */
+export function carryRecurrence(
+  latest: { event_on: string; recur_rule: string | null } | null,
+  eventOn: string,
+): { recur_rule: string; next_due_on: string | null } | null {
+  if (!latest?.recur_rule || latest.event_on > eventOn) return null
+  const rule = parseRule(latest.recur_rule)
+  if (!rule) return null
+  const next = nextOccurrence(rule, parseYMD(eventOn), parseYMD(eventOn))
+  return { recur_rule: latest.recur_rule, next_due_on: next ? ymd(next) : null }
+}
+
+/** 일정 라인의 최신 기록을 읽어 carryRecurrence 결과를 돌려준다. 생활기록(밥/물 등)은 일정이 아니라 건너뜀 */
+export async function recurrenceFor(
+  supabase: SupabaseClient,
+  petId: string,
+  category: RecordCategory | string,
+  title: string,
+  eventOn: string,
+): Promise<{ recur_rule: string; next_due_on: string | null } | Record<string, never>> {
+  if (DAILY_LOG_SET.has(category as RecordCategory)) return {}
+  let q = supabase.from('records').select('event_on, recur_rule')
+    .eq('pet_id', petId).eq('category', category)
+  if (PRODUCT_CATEGORIES.has(category as RecordCategory)) q = q.eq('title', title)
+  const { data } = await q.order('event_on', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
+  return carryRecurrence((data as { event_on: string; recur_rule: string | null } | null) ?? null, eventOn) ?? {}
+}
 
 /** 빠른 완료 처리에 필요한 최소 정보 */
 export type CompletableCareItem = {
@@ -77,14 +113,19 @@ export async function logDailyRecord(
   title?: string,
 ): Promise<{ id: string | null; at: Date; error: string | null }> {
   const now = new Date()
+  const recordTitle = title ?? String(category)
+  const eventOn = todayKST()
+  // 목욕/미용/건강 칩처럼 일정 카테고리면 반복 일정을 이어받는다 (원탭이 반복 일정을 지우던 문제)
+  const carry = await recurrenceFor(supabase, petId, category, recordTitle, eventOn)
   const { data, error } = await supabase
     .from('records')
     .insert({
       pet_id: petId,
       category,
-      title: title ?? String(category),
-      event_on: todayKST(),
+      title: recordTitle,
+      event_on: eventOn,
       event_at: now.toISOString(),
+      ...carry,
     })
     .select('id')
     .single()

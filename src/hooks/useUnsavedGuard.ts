@@ -64,5 +64,14 @@ export function useUnsavedGuard(dirty: boolean) {
 
   const cancelLeave = useCallback(() => setPromptLeave(false), [])
 
-  return { promptLeave, confirmLeave, cancelLeave }
+  // 저장 성공 후 다른 화면으로 갈 때 쓴다. 가드 항목을 남긴 채 router.push 하면 [이전, 폼, 가드, 새 화면] 이
+  // 되어, 새 화면에서 뒤로가기를 누르면 빈 폼이 다시 떴다(등록이 안 된 줄 알고 두 번 등록하는 원인).
+  // 가드 항목을 먼저 소비(back)하고 폼 항목 자리를 navigate(보통 router.replace)로 바꿔 [이전, 새 화면] 으로 만든다.
+  const leaveAfterSave = useCallback((navigate: () => void) => {
+    bypass.current = true
+    window.addEventListener('popstate', () => setTimeout(navigate, 0), { once: true })
+    window.history.back()
+  }, [])
+
+  return { promptLeave, confirmLeave, cancelLeave, leaveAfterSave }
 }
