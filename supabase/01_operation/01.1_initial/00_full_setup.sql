@@ -2,7 +2,7 @@
 --  00_full_setup.sql  — 신규 DB 통합 세팅본 (자동 생성)
 --  ⚠ 직접 수정하지 마세요. supabase/02_final/* 를 수정한 뒤
 --     `npm run db:build` 로 재생성합니다.
---  생성 시각: 2026-12-13T23:13:31.358Z
+--  생성 시각: 2026-12-14T04:29:34.476Z
 -- =============================================================
 
 
@@ -1777,16 +1777,17 @@ create policy "walk_likes_delete_own" on public.walk_likes for delete
   using (auth.uid() = user_id);
 
 -- ── 02.6_policy/walks.sql ──
--- walks : RLS (본인 기록 + 공유 기록 조회, 본인만 생성/수정/삭제)
+-- walks : RLS (본인 기록 + 공개 기록 + 공동관리 중인 아이의 산책 조회, 본인만 생성/수정/삭제)
+--  공동관리 가족끼리 산책이 안 보여 홈 '오늘 산책', 주간 리포트, 캐릭터 레벨이 가족마다 달랐음 (기록은 공유되는데 산책만 아니었음)
 alter table public.walks enable row level security;
 drop policy if exists "walks_select" on public.walks;
 drop policy if exists "walks_insert_own" on public.walks;
 drop policy if exists "walks_update_own" on public.walks;
 drop policy if exists "walks_delete_own" on public.walks;
 create policy "walks_select" on public.walks for select
-  using (auth.uid() = user_id or is_public = true);
+  using (auth.uid() = user_id or is_public = true or (pet_id is not null and public.is_pet_member(pet_id)));
 create policy "walks_insert_own" on public.walks for insert
-  with check (auth.uid() = user_id);
+  with check (auth.uid() = user_id and (pet_id is null or public.is_pet_member(pet_id)));
 create policy "walks_update_own" on public.walks for update
   using (auth.uid() = user_id);
 create policy "walks_delete_own" on public.walks for delete
