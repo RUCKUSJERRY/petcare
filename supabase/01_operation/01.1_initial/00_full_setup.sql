@@ -2,7 +2,7 @@
 --  00_full_setup.sql  — 신규 DB 통합 세팅본 (자동 생성)
 --  ⚠ 직접 수정하지 마세요. supabase/02_final/* 를 수정한 뒤
 --     `npm run db:build` 로 재생성합니다.
---  생성 시각: 2026-12-14T04:29:34.476Z
+--  생성 시각: 2026-12-17T13:13:38.669Z
 -- =============================================================
 
 
@@ -1213,7 +1213,7 @@ $$;
 -- ── 02.3_function/touch_updated_at.sql ──
 -- touch_updated_at : updated_at 자동 갱신
 create or replace function public.touch_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   new.updated_at = now();
   return new;
@@ -1390,7 +1390,8 @@ left join public.lost_pets lp on lp.id = n.lost_pet_id;
 
 -- ── 02.5_view/post_list.sql ──
 -- post_list : 게시글 목록 뷰 (작성자/견종/댓글 수 조인)
-create or replace view public.post_list as
+-- security_invoker: 조회하는 사용자의 RLS 로 실행 (보안 정의자 뷰 경고 해소. 읽는 테이블 정책이 모두 공개 조회라 결과는 같음)
+create or replace view public.post_list with (security_invoker = on) as
 select
   p.*,
   pr.display_name as author_name,
@@ -2311,3 +2312,21 @@ begin
     alter publication supabase_realtime add table public.notifications;
   end if;
 end $$;
+
+-- 앱 기능 함수: 로그인 사용자만 (anon 불가) (재실행 안전)
+revoke execute on function public.accept_pet_invitation(uuid) from public, anon;
+revoke execute on function public.get_pet_invitation(uuid) from public, anon;
+revoke execute on function public.transfer_pet_ownership(uuid, uuid) from public, anon;
+grant execute on function public.accept_pet_invitation(uuid) to authenticated;
+grant execute on function public.get_pet_invitation(uuid) to authenticated;
+grant execute on function public.transfer_pet_ownership(uuid, uuid) to authenticated;
+
+-- 트리거 함수: 앱 사용자 호출 불가. 실행 권한은 트리거를 만들 때만 확인하므로 회수해도 트리거는 그대로 동작 (재실행 안전)
+revoke execute on function public.add_owner_member() from public, anon, authenticated;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.notify_on_comment() from public, anon, authenticated;
+revoke execute on function public.notify_on_like() from public, anon, authenticated;
+revoke execute on function public.remove_like_notification() from public, anon, authenticated;
+revoke execute on function public.sync_like_count() from public, anon, authenticated;
+revoke execute on function public.sync_walk_like_count() from public, anon, authenticated;
+revoke execute on function public.guard_profile_billing() from public, anon, authenticated;
