@@ -38,3 +38,23 @@ export async function fetchAllByIds<T>(
   }
   return { data, error: null }
 }
+
+/**
+ * id 목록 없이 조건으로만 읽는 조회를 페이지로 끝까지 읽는다 (예: 푸시 옵트인 사용자 전체).
+ * build 는 반드시 정렬(order)을 포함할 것.
+ */
+export async function fetchAllPages<T>(
+  build: (from: number, to: number) => PromiseLike<PageResponse<T>>,
+  opts: { pageSize?: number } = {},
+): Promise<BatchResult<T>> {
+  const pageSize = opts.pageSize ?? 1000
+  const data: T[] = []
+  for (let from = 0; ; from += pageSize) {
+    const { data: page, error } = await build(from, from + pageSize - 1)
+    if (error) return { data, error }
+    const rows = page ?? []
+    data.push(...rows)
+    if (rows.length < pageSize) break
+  }
+  return { data, error: null }
+}

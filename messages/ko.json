@@ -224,7 +224,8 @@
     "complete": "완료",
     "completing": "처리…",
     "doneDateLabel": "시행일",
-    "doneRecord": "기록"
+    "doneRecord": "기록",
+    "completeFailed": "완료 기록에 실패했어요. 다시 시도해주세요."
   },
   "summary": {
     "detail": "상세",
@@ -989,7 +990,13 @@
     "transferConfirm": "{name}님에게 이 아이의 소유권을 넘길까요? 넘기면 나는 공동관리 구성원이 되고, 상대가 소유자가 됩니다.",
     "transferHint": "임시보호 아이가 입양되면, 새 가족을 구성원으로 초대한 뒤 소유권을 넘길 수 있어요.",
     "errTransferFailed": "소유권 이전에 실패했어요. 잠시 후 다시 시도해 주세요.",
-    "transferDo": "넘기기"
+    "transferDo": "넘기기",
+    "revokeInvite": "이 링크 취소",
+    "revokeShort": "취소",
+    "reshareInvite": "다시 공유",
+    "pendingInvites": "대기 중인 초대 링크 {count}개",
+    "inviteExpires": "{date}까지 유효",
+    "errRevokeFailed": "초대 취소에 실패했어요. 다시 시도해주세요."
   },
   "scan": {
     "errRecognizeFailed": "인식에 실패했어요.",

@@ -131,14 +131,17 @@ export default function SchedulePage() {
         pet_species: petMap.get(petId)?.species ?? 'dog',
       })
 
-      const { data: rows } = await supabase
+      // 지난 기록(검색)은 전체 이력이라 1000행에서 잘리면 오래된 접종/진료가 검색에 안 나왔음. 페이지로 끝까지 읽는다.
+      const { data: rows } = await fetchAllByIds(petIds, (chunk, from, to) => supabase
         .from('records')
         .select('id, pet_id, category, title, event_on, next_due_on, recur_rule, place_name, memo')
-        .in('pet_id', petIds)
+        .in('pet_id', chunk)
         .order('event_on', { ascending: false })
         // 같은 날짜(event_on) 동점 시 '최신 기록' 선택이 흔들리지 않도록 생성순으로 2차 정렬한다.
         // (computeUpcoming 은 라인별 첫 행을 최신으로 보므로 결정적 순서가 필요하다.)
         .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to))
 
       type Row = {
         id: string; pet_id: string; category: RecordCategory; title: string

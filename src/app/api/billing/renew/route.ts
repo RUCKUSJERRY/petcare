@@ -103,10 +103,13 @@ export async function GET(req: Request) {
     const { error: profErr } = await admin.from('profiles')
       .update({ plan: 'premium', premium_until: newEnd.toISOString() })
       .eq('id', s.user_id)
-    // 프리미엄 권한(profiles)이 반영된 뒤에야 결제 주기를 전진시켜 재선택 대상에서 뺀다.
-    const { error: subErr } = await admin.from('subscriptions')
-      .update({ current_period_end: newEnd.toISOString() })
-      .eq('user_id', s.user_id)
+    // 프리미엄 권한(profiles)과 결제 이력이 반영된 뒤에야 결제 주기를 전진시켜 재선택 대상에서 뺀다.
+    // 앞 단계가 실패했는데도 전진시키면 다음 크론이 이 행을 다시 고르지 않아 '돈은 빠졌는데 무료' 로 굳는다.
+    const { error: subErr } = profErr || payErr
+      ? { error: null }
+      : await admin.from('subscriptions')
+        .update({ current_period_end: newEnd.toISOString() })
+        .eq('user_id', s.user_id)
     if (subErr || payErr || profErr) {
       console.error('[billing/renew] charged but DB update failed', s.user_id, {
         orderId: charge.orderId, paymentKey: charge.paymentKey,

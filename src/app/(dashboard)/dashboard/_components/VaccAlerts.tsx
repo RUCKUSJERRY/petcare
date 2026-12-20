@@ -26,6 +26,8 @@ export function VaccAlerts({ pets, alerts }: { pets: Pet[]; alerts: CareAlert[] 
   // 파생되므로, 늦게 눌러도 실제 시행일로 남겨 "매월 1일" 같은 규칙이 처리한 날로 밀리지 않게 한다.
   const [editId, setEditId] = useState<string | null>(null)
   const [doneOn, setDoneOn] = useState('')
+  // 완료 저장이 실패하면 줄이 그대로 남기만 해서 눌린 줄 몰랐음. 실패한 줄에 안내를 띄움
+  const [failId, setFailId] = useState<string | null>(null)
 
   const shown = selectedPetId
     ? alerts.filter(a => a.pet_id !== selectedPetId)
@@ -46,9 +48,11 @@ export function VaccAlerts({ pets, alerts }: { pets: Pet[]; alerts: CareAlert[] 
   const complete = async (v: CareAlert) => {
     if (!v.record_id) return
     setBusyId(v.record_id)
+    setFailId(null)
     const { error } = await completeCareToday(supabase, v, doneOn || today)
     setBusyId(null)
-    if (!error) { setEditId(null); router.refresh() }
+    if (error) { setFailId(v.record_id); return }
+    setEditId(null); router.refresh()
   }
 
   return (
@@ -109,6 +113,9 @@ export function VaccAlerts({ pets, alerts }: { pets: Pet[]; alerts: CareAlert[] 
                   {tc('cancel')}
                 </button>
               </div>
+            )}
+            {failId === v.record_id && (
+              <p role="alert" className="text-xs text-red-600 pl-6">{t('completeFailed')}</p>
             )}
           </div>
         )

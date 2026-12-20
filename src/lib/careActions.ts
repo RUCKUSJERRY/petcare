@@ -45,6 +45,8 @@ export type CompletableCareItem = {
   category: RecordCategory | string
   title: string
   recur_rule?: string | null
+  /** 완료하는 예정이 걸린 기록 id. 반복이 아닌 예정을 완료하면 이 기록의 예정일을 비운다 */
+  record_id?: string | null
 }
 
 /**
@@ -73,7 +75,14 @@ export async function completeCareToday(
     recur_rule: item.recur_rule ?? null,
     next_due_on: next ? ymd(next) : null,
   })
-  return { error: error ? error.message : null }
+  if (error) return { error: error.message }
+  // 반복 아닌 예정(건강검진, 재검 등)을 예정일 전에 완료하면, 일정 계산의 '예전 기록 예정 되살리기'가
+  // 예정일이 새 기록보다 뒤라서 원래 기록을 다시 꺼내 완료 후에도 목록/알림/푸시에 남았음.
+  // 처리한 예정이므로 원래 기록의 예정일을 비운다(실패해도 완료 기록은 남아 있어 오류로 보지 않음).
+  if (!rule && item.record_id) {
+    await supabase.from('records').update({ next_due_on: null }).eq('id', item.record_id)
+  }
+  return { error: null }
 }
 
 /**

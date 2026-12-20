@@ -4,7 +4,7 @@ import { computeLogStreak } from '@/lib/utils'
 import { DAILY_LOG_CATEGORIES } from '@/lib/records'
 import { cronAuthError, kstDate } from '@/lib/cron'
 import { NextResponse } from 'next/server'
-import { fetchAllByIds } from '@/lib/batchQuery'
+import { fetchAllByIds, fetchAllPages } from '@/lib/batchQuery'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,10 +38,13 @@ export async function GET(req: Request) {
   }
 
   // 1) 옵트인 사용자 → 당일 미발송만 대상으로 추림
-  const { data: profs, error: profErr } = await admin
+  // 옵트인 사용자가 1000명을 넘으면 한 번 조회로는 잘려 일부가 조용히 빠졌음. 페이지로 끝까지 읽음
+  const { data: profs, error: profErr } = await fetchAllPages<{ id: string; streak_push_last_on: string | null }>((from, to) => admin
     .from('profiles')
     .select('id, streak_push_last_on')
     .eq('streak_push_enabled', true)
+    .order('id')
+    .range(from, to))
   if (profErr) {
     console.error('[streak-reminder] profiles select error:', profErr)
     return NextResponse.json({ error: profErr.message }, { status: 500 })
