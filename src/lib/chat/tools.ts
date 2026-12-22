@@ -141,12 +141,12 @@ export function buildChatTools(supabase: SupabaseClient, pets: ChatToolPet[]) {
       execute: async ({ petName }) => {
         const r = resolvePet(petName)
         if ('error' in r) return { ok: false, message: r.error }
-        const { data, error } = await supabase
-          .from('records').select('id, pet_id, category, title, event_on, next_due_on, recur_rule, created_at')
-          .eq('pet_id', r.pet.id)
-          .order('event_on', { ascending: false }).order('created_at', { ascending: false })
+        // 전체 기록 조회는 1000행에서 잘려, 매일 기록하는 사용자는 오래된 접종 라인이 빠져 홈과 답이 달랐음.
+        // 홈/일정 화면과 같은 pet_upcoming_rows(라인별 최신 + 후속 예정)로 계산
+        const { data, error } = await supabase.rpc('pet_upcoming_rows', { p_pet_ids: [r.pet.id] })
         if (error) return { ok: false, message: '일정을 불러오지 못했어요.' }
-        const rows = (data ?? []) as (ScheduleRow & { created_at: string })[]
+        const rows = ((data ?? []) as (ScheduleRow & { created_at: string })[])
+          .sort((a, b) => b.event_on.localeCompare(a.event_on) || b.created_at.localeCompare(a.created_at))
         return { ok: true, text: formatUpcoming(r.pet.name, computeUpcoming(rows), todayKST()) }
       },
     }),

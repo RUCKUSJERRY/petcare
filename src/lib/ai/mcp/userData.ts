@@ -68,10 +68,9 @@ export async function myCostsText(ctx: McpUserContext, petName?: string, year?: 
 export async function myUpcomingCareText(ctx: McpUserContext, petName?: string): Promise<string> {
   const pet = resolvePet(await myPets(ctx), petName)
   if ('error' in pet) return pet.error
-  const { data } = await ctx.admin.from('records')
-    .select('id, pet_id, category, title, event_on, next_due_on, recur_rule, created_at')
-    .eq('pet_id', pet.id)
-    .order('event_on', { ascending: false }).order('created_at', { ascending: false })
-  const rows = (data ?? []) as (ScheduleRow & { created_at: string })[]
+  // 전체 기록 조회는 1000행에서 잘려 오래된 라인이 빠졌음. 홈과 같은 pet_upcoming_rows 로 계산
+  const { data } = await ctx.admin.rpc('pet_upcoming_rows', { p_pet_ids: [pet.id] })
+  const rows = ((data ?? []) as (ScheduleRow & { created_at: string })[])
+    .sort((a, b) => b.event_on.localeCompare(a.event_on) || b.created_at.localeCompare(a.created_at))
   return formatUpcoming(pet.name, computeUpcoming(rows), todayKST())
 }

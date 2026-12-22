@@ -3,7 +3,7 @@ import { sendPushToUser } from '@/lib/push'
 import { cronAuthError, kstDate } from '@/lib/cron'
 import { getDailyTip, tipTargetForPets, type TipTargetPet } from '@/lib/dailyTip'
 import { NextResponse } from 'next/server'
-import { fetchAllByIds } from '@/lib/batchQuery'
+import { fetchAllByIds, fetchAllPages } from '@/lib/batchQuery'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,10 +30,13 @@ export async function GET(req: Request) {
   }
 
   // 옵트인 사용자 조회 → 당일 미발송만 대상으로 추림
-  const { data: profs, error } = await admin
+  // 옵트인 사용자가 1000명을 넘으면 한 번 조회로는 잘려 일부가 조용히 빠졌음. 페이지로 끝까지 읽음
+  const { data: profs, error } = await fetchAllPages<{ id: string; tip_push_last_on: string | null }>((from, to) => admin
     .from('profiles')
     .select('id, tip_push_last_on')
     .eq('tip_push_enabled', true)
+    .order('id')
+    .range(from, to))
   if (error) {
     console.error('[daily-tip] profiles select error:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
