@@ -30,14 +30,18 @@ export function WalkQuickLog({
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [sheet, setSheet] = useState(false)
+  // 저장 실패 안내. 예전엔 실패해도 시트가 그냥 닫혀 저장된 줄 알았음
+  const [failed, setFailed] = useState(false)
   const onP = tone === 'onPrimary'
 
   // '산책했어요' — GPS 없이 오늘 산책을 수동 기록한다. (예전 TodayChecklist.markWalked 와 동일 세트)
   const markWalked = async () => {
     if (busy) return
     setBusy(true)
+    setFailed(false)
     const { error } = await logManualWalk(supabase, petId)
     setBusy(false)
+    if (error) { setFailed(true); return }
     setSheet(false)
     // 수동 산책도 저장·삭제 경로와 완전히 같은 캐시(목록·목표·오늘 산책·주간·월간·성장레벨)를
     // 무효화해야 홈 요약·주간/월간·성장 레벨이 즉시 반영된다 — 세 경로 공통의 단일 출처를 쓴다.
@@ -53,7 +57,7 @@ export function WalkQuickLog({
       {/* 오늘 이미 산책했어도(저녁 산책 등) 다시 열 수 있게 하되, ✓ 로 완료 상태를 알린다. */}
       <button
         type="button"
-        onClick={() => setSheet(true)}
+        onClick={() => { setFailed(false); setSheet(true) }}
         aria-label={walkedToday ? t('walkDone') : t('walkLog')}
         className={btnCls}
       >
@@ -103,6 +107,7 @@ export function WalkQuickLog({
                 <div className="text-xs text-gray-500">{t('walkSheetDoneHint')}</div>
               </div>
             </button>
+            {failed && <p role="alert" className="text-xs text-red-600">{t('walkSaveFailed')}</p>}
           </div>
         </div>
       )}

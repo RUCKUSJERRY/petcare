@@ -184,6 +184,7 @@
     "foodSearchCta": "확인"
   },
   "todayCare": {
+    "walkSaveFailed": "산책 기록에 실패했어요. 다시 시도해주세요.",
     "title": "오늘의 돌봄",
     "progress": "{done}/{total} 챙김",
     "allDone": "오늘 돌봄 완료! 🎉",
@@ -865,7 +866,12 @@
     "viewToday": "오늘",
     "todayHeading": "오늘 기록 {count}건",
     "todayEmpty": "아직 오늘 남긴 생활기록이 없어요. 위 버튼으로 바로 남겨보세요.",
-    "moreActions": "더보기"
+    "moreActions": "더보기",
+    "complete": "완료",
+    "completeAria": "{title} 완료 기록",
+    "completing": "처리…",
+    "doneRecord": "기록",
+    "completeFailed": "완료 기록에 실패했어요. 다시 시도해주세요."
   },
   "walkSocial": {
     "anonymousOwner": "익명의 보호자",

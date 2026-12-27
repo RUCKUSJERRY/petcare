@@ -6,6 +6,7 @@ import { useSelectedPet } from '@/contexts/SelectedPetContext'
 import { calcPetAge, careCategoryIcon, ddayBadge, lifeStageColor, stageLabel, nextAnniversary, daysTogether, togetherMilestone, daysUntil, todayKST } from '@/lib/utils'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useTodayLog, useWalkedToday } from '@/hooks/useTodayActivity'
 import { QuickLogBar } from '@/app/(dashboard)/pets/_components/QuickLogBar'
 import { WalkQuickLog } from './WalkQuickLog'
@@ -40,6 +41,7 @@ export function SelectedPetSummary({
   // (예전 TodayChecklist 와 동일 문구원천 — 걷어낸 뒤에도 습관 신호를 요약카드에 남긴다).
   const tCare = useTranslations('todayCare')
   const qc = useQueryClient()
+  const router = useRouter()
   const [detailId, setDetailId] = useState<string | null>(null)
   // 상세 입력(체중·직접·스캔)은 페이지 이동 대신 현재 홈 화면 위 모달로 연다 → 저장 후 원래 자리로 복귀.
   // (QuickRecordFab 과 동일 패턴 — 앱 전반의 기록 진입을 일관되게)
@@ -59,7 +61,8 @@ export function SelectedPetSummary({
   // 상세 입력 모달(밥·물·배변·체중 등)로 기록해도 이 카드의 표정·말풍선·'오늘 돌봄 N/4'(today-log)와
   // 피드·예정·생활패턴·주간/월간이 즉시 갱신되도록 공용 기록 캐시를 무효화한다(단일 출처).
   // 산책 체크(today-walk)는 기록으로 바뀌지 않으므로 넣지 않는다 — 산책 로그 경로가 따로 무효화한다.
-  const afterRecord = () => invalidateRecordCaches(qc, pet.id)
+  // 홈의 연속 기록 배지, 일정 알림은 서버에서 계산해서 캐시 무효화만으로는 새로고침 전까지 옛값이었음
+  const afterRecord = () => { invalidateRecordCaches(qc, pet.id); router.refresh() }
 
   const age = calcPetAge(pet.birth_year, pet.birth_month, pet.species)
   // D-day 계산은 KST '오늘' 기준으로 통일한다. (인자를 비우면 기기 로컬 시간대로 계산돼,
@@ -206,7 +209,7 @@ export function SelectedPetSummary({
       </div>
       <div className="mt-1.5 space-y-2">
         {/* 원탭 칩(가로 스크롤): 탭하면 지금 시각으로 바로 기록 */}
-        <QuickLogBar petId={pet.id} tone="onPrimary" onOpenDetail={setDetailId} />
+        <QuickLogBar petId={pet.id} tone="onPrimary" onOpenDetail={setDetailId} onLogged={() => router.refresh()} />
         {/* 산책도 밥·물·배변과 같은 자리에서 — 산책은 records 가 아니라 walks 라 칩에 못 들어가므로
             별도 액션으로 둔다(지금 GPS 시작 / 산책했어요 기록만 선택 시트). */}
         <WalkQuickLog petId={pet.id} walkedToday={walkedToday} tone="onPrimary" />

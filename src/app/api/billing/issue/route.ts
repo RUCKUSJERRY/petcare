@@ -49,8 +49,26 @@ export async function POST(req: Request) {
     new Date(existingSub.current_period_end) > new Date()
   ) {
     // 취소 상태였다면 재활성(status active·canceled_at 해제). 이미 active 면 무해한 no-op.
+    // 취소/연체 상태에서 다시 구독하면 카드 등록을 새로 거치는데, 예전엔 그 authKey 를 버려 다음 갱신이
+    // 예전 카드(분실/만료일 수 있음)로 청구되고 실패하면 말없이 프리미엄이 끊겼음. 청구 없이 빌링키만 새 카드로 바꿈.
+    // (active 의 중복 제출은 같은 authKey 재사용이라 발급이 실패하므로 건너뜀)
+    const reactivate: Record<string, unknown> = { status: 'active', canceled_at: null }
+    if (existingSub.status !== 'active') {
+      try {
+        const { billingKey, card } = await issueBillingKey(authKey, customerKey)
+        Object.assign(reactivate, {
+          billing_key: billingKey,
+          customer_key: customerKey,
+          card_company: card?.company ?? null,
+          card_number_masked: card?.number ?? null,
+        })
+      } catch (e) {
+        // 새 카드 발급이 실패해도 남은 기간 재활성은 진행 (갱신 때 기존 카드로 시도)
+        console.error('[billing/issue] reissue billing key failed', user.id, e instanceof Error ? e.message : e)
+      }
+    }
     const { error: reErr } = await admin.from('subscriptions')
-      .update({ status: 'active', canceled_at: null })
+      .update(reactivate)
       .eq('user_id', user.id)
     if (reErr) console.error('[billing/issue] reactivate failed', user.id, reErr.message)
     // 자가 복구: 직전 결제에서 subscriptions 는 활성이 됐으나 profiles 갱신만 실패해

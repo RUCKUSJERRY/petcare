@@ -123,6 +123,11 @@ export function ScheduleCalendar({
         ? occurrencesBetween(it.recur_rule, it.last_on, from, winTo)
         : []
       if (dates.length) {
+        // 반복인데 예정일이 이미 지났으면(안 함) 그 날도 빨간 '지남' 으로 찍음. 펼치기는 오늘부터라
+        // 지난 예정이 사라지고 다음 회차만 평범한 예정으로 보여, 목록의 '지난 일정' 과 달랐음
+        if (it.next_due_on < todayYMD && it.next_due_on >= winFrom && it.next_due_on <= winTo && it.next_due_on !== it.last_on) {
+          push(it.next_due_on, it)
+        }
         dates.forEach(d => push(d, it))
       } else if (it.next_due_on >= winFrom && it.next_due_on <= winTo && it.next_due_on !== it.last_on) {
         // 반복이 아니거나(단발) 이 창에 발생이 없으면 저장된 다음 예정일에만 찍는다.

@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import { uploadImage, validateScanFile } from '@/lib/upload'
 import { parseOcrText, recognizeImageText } from '@/lib/ocr'
 import { todayKST } from '@/lib/utils'
+import { recurrenceFor } from '@/lib/careActions'
 import type { RecordCategory } from '@/types'
 
 const CARE_CATEGORIES: RecordCategory[] = [
@@ -183,6 +184,8 @@ export function RecordsScanModal({
         photo_url: photoUrl, // 원본 영수증/이력서 사진을 함께 보관
         photo_urls: photoUrl ? [photoUrl] : null,
       }
+      // 다음 예정일이 없는 행이 라인의 최신이 되면 기존 반복 일정(매월 심장사상충 등)이 끊겼음. 원탭 기록처럼 이어받음
+      if (!common.next_due_on) Object.assign(common, await recurrenceFor(supabase, petId, common.category, common.title, common.event_on))
       const { data, error: e } = await supabase.from('records').insert(common).select('id').single()
       if (e || !data) { partial = true; continue }
       // records 는 저장됨 → 재시도 중복 방지를 위해 성공으로 표시(상세 실패는 경고만).
