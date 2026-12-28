@@ -14,6 +14,7 @@ import { PetScopeToggle } from '@/components/ui/PetScopeToggle'
 import { PetAvatar } from '@/components/ui/PetAvatar'
 import { cn, careCategoryIcon, daysUntil, elapsedBadge, ddayToneClass, todayKST } from '@/lib/utils'
 import { computeUpcoming, type ScheduleRow } from '@/lib/schedule'
+import { completeCareToday } from '@/lib/careActions'
 import { RecordForm } from '../pets/_components/RecordForm'
 import { ScheduleCalendar } from './_components/ScheduleCalendar'
 import { RecordsScanModal } from '../pets/_components/RecordsScanModal'
@@ -90,6 +91,12 @@ export default function SchedulePage() {
   // 내보내기 팝업 차단은 native alert() 대신 앱 톤의 인라인 안내로 알린다(다른 안내와 통일).
   const [exportBlocked, setExportBlocked] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
+  // 목록에서 바로 완료: 예전엔 [완료로 기록] 이 상세 > 전체 폼을 열어 3~4번 눌러야 했음.
+  // 홈 일정 알림과 같은 흐름(시행일 고르기 > 기록)으로 줄 안에서 끝냄
+  const [doneEditId, setDoneEditId] = useState<string | null>(null)
+  const [doneOn, setDoneOn] = useState('')
+  const [doneBusyId, setDoneBusyId] = useState<string | null>(null)
+  const [doneFailId, setDoneFailId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   // ?focus / ?pet / ?add / ?scan 로 진입하면 해당 동작 수행 (대시보드 바로가기 등)
@@ -259,33 +266,89 @@ export default function SchedulePage() {
     }
   }
 
-  const Row = ({ i }: { i: ScheduleItem }) => {
+  const completeItem = async (i: ScheduleItem) => {
+    setDoneBusyId(i.id)
+    setDoneFailId(null)
+    const { error } = await completeCareToday(supabase, {
+      pet_id: i.pet_id, category: i.category, title: i.title, recur_rule: i.recur_rule, record_id: i.id,
+    }, doneOn || today)
+    setDoneBusyId(null)
+    if (error) { setDoneFailId(i.id); return }
+    setDoneEditId(null)
+    await qc.invalidateQueries({ queryKey: ['care-schedule'] })
+  }
+
+  // 일정 한 줄. 컴포넌트(<Row/>)로 두면 렌더마다 새 타입이라 날짜 입력이 다시 마운트돼 포커스를 잃으므로 함수로 그림
+  const renderRow = (i: ScheduleItem, completable: boolean) => {
     // 건강 케어는 '마지막 시행으로부터 N일 경과'를 우선 표시하고(배지), 색은 예정일 긴급도로.
     // 마지막 시행일·다음 예정일은 부제로 함께 보여준다(D-day 카운트다운은 뒤로 뺀다).
     const badge = elapsedBadge(i.last_on, i.next_due_on, today)
+    const editing = doneEditId === i.id
+    const busy = doneBusyId === i.id
     return (
-      <button onClick={() => setDetailId(i.id)} className="w-full text-left">
-        <div className="card flex items-center gap-3 hover:shadow-md transition-shadow">
-          <span className="text-xl shrink-0" aria-hidden>{careCategoryIcon(i.category)}</span>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-gray-400">{i.pet_species === 'cat' ? '🐱' : '🐶'} {i.pet_name}</span>
-              <span className="text-xs text-gray-300">·</span>
-              <span className="text-xs text-gray-400">{i.category}</span>
+      <div key={i.id} className="card hover:shadow-md transition-shadow space-y-2">
+        <div className="flex items-center gap-3">
+          <button onClick={() => setDetailId(i.id)} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+            <span className="text-xl shrink-0" aria-hidden>{careCategoryIcon(i.category)}</span>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-gray-400">{i.pet_species === 'cat' ? '🐱' : '🐶'} {i.pet_name}</span>
+                <span className="text-xs text-gray-300">·</span>
+                <span className="text-xs text-gray-400">{i.category}</span>
+              </div>
+              <p className="text-sm font-semibold text-gray-900 truncate">{i.title}</p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                {i.last_on && <>{t('lastLabel')} {i.last_on.replace(/-/g, '.')} · </>}
+                {t('nextLabel')} {i.next_due_on.replace(/-/g, '.')}
+              </p>
             </div>
-            <p className="text-sm font-semibold text-gray-900 truncate">{i.title}</p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              {i.last_on && <>{t('lastLabel')} {i.last_on.replace(/-/g, '.')} · </>}
-              {t('nextLabel')} {i.next_due_on.replace(/-/g, '.')}
-            </p>
-          </div>
-          {badge.text && (
-            <span className={`text-xs px-2 py-0.5 rounded-full font-semibold shrink-0 ${ddayToneClass(badge.tone)}`}>
-              {badge.text}
-            </span>
+            {badge.text && (
+              <span className={`text-xs px-2 py-0.5 rounded-full font-semibold shrink-0 ${ddayToneClass(badge.tone)}`}>
+                {badge.text}
+              </span>
+            )}
+          </button>
+          {completable && !editing && (
+            <button
+              onClick={() => { setDoneEditId(i.id); setDoneOn(today); setDoneFailId(null) }}
+              aria-label={t('completeAria', { title: i.title })}
+              className="shrink-0 min-h-[36px] px-2.5 rounded-full border border-primary-200 bg-white text-xs font-semibold text-primary-700 hover:bg-primary-50"
+            >
+              {`✓ ${t('complete')}`}
+            </button>
           )}
         </div>
-      </button>
+        {editing && (
+          <div className="flex items-center gap-1.5 pl-9">
+            <label className="text-xs text-gray-500 shrink-0" htmlFor={`done-${i.id}`}>{t('doneDate')}</label>
+            <input
+              id={`done-${i.id}`}
+              type="date"
+              value={doneOn}
+              max={today}
+              onChange={e => setDoneOn(e.target.value)}
+              className="text-xs rounded-lg border border-gray-300 bg-white px-2 py-1 min-w-0 flex-1"
+            />
+            <button
+              onClick={() => completeItem(i)}
+              disabled={busy}
+              className="text-xs font-semibold shrink-0 px-3 py-1.5 rounded-full bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50"
+            >
+              {busy ? t('completing') : t('doneRecord')}
+            </button>
+            <button
+              onClick={() => setDoneEditId(null)}
+              disabled={busy}
+              className="text-xs font-medium shrink-0 px-1.5 py-1.5 text-gray-500 disabled:opacity-50"
+            >
+              {tc('cancel')}
+            </button>
+          </div>
+        )}
+        {doneFailId === i.id && (
+          <p role="alert" className="text-xs text-red-600 pl-9">{t('completeFailed')}</p>
+        )}
+      </div>
     )
   }
 
@@ -545,19 +608,19 @@ export default function SchedulePage() {
           {overdue.length > 0 && (
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-red-500">{t('sectionOverdue', { count: overdue.length })}</h2>
-              <div className="space-y-2">{overdue.map(i => <Row key={i.id} i={i} />)}</div>
+              <div className="space-y-2">{overdue.map(i => renderRow(i, true))}</div>
             </section>
           )}
           {soon.length > 0 && (
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-amber-600">{t('sectionSoon', { count: soon.length })}</h2>
-              <div className="space-y-2">{soon.map(i => <Row key={i.id} i={i} />)}</div>
+              <div className="space-y-2">{soon.map(i => renderRow(i, true))}</div>
             </section>
           )}
           {later.length > 0 && (
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-gray-500">{t('sectionLater', { count: later.length })}</h2>
-              <div className="space-y-2">{later.map(i => <Row key={i.id} i={i} />)}</div>
+              <div className="space-y-2">{later.map(i => renderRow(i, false))}</div>
             </section>
           )}
         </div>

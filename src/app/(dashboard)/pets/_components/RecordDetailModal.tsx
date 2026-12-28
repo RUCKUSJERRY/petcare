@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { careCategoryIcon } from '@/lib/utils'
-import { deleteImageByUrl } from '@/lib/upload'
+import { deleteRecordImagesIfUnused } from '@/lib/upload'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { RecordForm, type RecordFormHandle } from './RecordForm'
 import type { PetRecord } from '@/types'
@@ -75,7 +75,8 @@ export function RecordDetailModal({
     const { error } = await supabase.from('records').delete().eq('id', record.id)
     if (error) { setDelError(t('errDeleteFailed')); return }
     const imgs = record.photo_urls?.length ? record.photo_urls : (record.photo_url ? [record.photo_url] : [])
-    imgs.forEach(deleteImageByUrl)
+    // 같은 스캔으로 저장된 다른 기록이 같은 사진을 쓰면 남겨 둠
+    void deleteRecordImagesIfUnused(imgs, record.id)
     afterChange()
     onClose()
   }

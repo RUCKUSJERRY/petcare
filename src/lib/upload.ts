@@ -103,6 +103,28 @@ export async function deleteImageByUrl(url: string | null | undefined): Promise<
   }
 }
 
+/**
+ * 기록(records) 사진 정리 — 다른 기록이 같은 파일을 쓰고 있으면 지우지 않는다.
+ * 스캔 한 장으로 여러 기록(접종 이력 5줄 등)을 저장하면 모두 같은 파일을 가리켜, 한 줄을 지우거나
+ * 사진을 빼면 나머지 기록의 사진까지 영구히 깨졌음. 확인이 실패하면 안전하게 남겨 둔다(고아 파일 < 깨진 사진).
+ */
+export async function deleteRecordImagesIfUnused(urls: (string | null | undefined)[], exceptRecordId: string): Promise<void> {
+  const supabase = createClient()
+  for (const url of Array.from(new Set(urls.filter((u): u is string => !!u)))) {
+    try {
+      const [a, b] = await Promise.all([
+        supabase.from('records').select('id').eq('photo_url', url).neq('id', exceptRecordId).limit(1),
+        supabase.from('records').select('id').contains('photo_urls', [url]).neq('id', exceptRecordId).limit(1),
+      ])
+      if (a.error || b.error) continue
+      if ((a.data?.length ?? 0) > 0 || (b.data?.length ?? 0) > 0) continue
+      await deleteImageByUrl(url)
+    } catch {
+      // 정리 실패는 치명적이지 않으므로 무시
+    }
+  }
+}
+
 /** 업로드 전 클라이언트 측 검증 (타입/용량). 압축 후에도 큰 경우를 위한 안전망. */
 export function validateImage(file: File, maxMB = 10): string | null {
   if (!file.type.startsWith('image/')) return '이미지 파일만 업로드할 수 있어요'

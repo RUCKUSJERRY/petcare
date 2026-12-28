@@ -10,8 +10,9 @@ import { MultiImagePicker } from '@/components/ui/MultiImagePicker'
 import { PlacePicker, type PlaceValue } from '@/components/ui/PlacePicker'
 import { FilterScroller } from '@/components/ui/FilterScroller'
 import { RecordDateTime } from './RecordDateTime'
-import { deleteImageByUrl } from '@/lib/upload'
+import { deleteImageByUrl, deleteRecordImagesIfUnused } from '@/lib/upload'
 import { CATEGORY_GROUPS, CATEGORY_CONFIG, DETAIL_TABLE, DAILY_LOG_SET, defaultRecordTitle } from '@/lib/records'
+import { recurrenceFor } from '@/lib/careActions'
 import {
   type RecurRule, type Weekday, type WeekOrdinal,
   WEEKDAY_LABELS, WEEK_ORDINAL_LABELS,
@@ -106,6 +107,8 @@ export const RecordForm = forwardRef<RecordFormHandle, {
   const initRule = parseRule(record?.recur_rule ?? template?.recur_rule ?? null)
   const eventWeekday = parseYMD(record?.event_on || today()).getDay() as Weekday
   const [recurOn, setRecurOn] = useState<boolean>(!!initRule)
+  // 반복 토글을 직접 건드렸는지. 안 건드린 새 기록은 저장 때 라인의 반복 규칙을 이어받음
+  const [recurTouched, setRecurTouched] = useState(false)
   const [freq, setFreq] = useState<RecurRule['freq']>(initRule?.freq ?? 'month')
   const [interval, setIntervalN] = useState<string>(initRule ? String(initRule.interval) : '1')
   const [byweekday, setByweekday] = useState<Weekday[]>(
@@ -215,6 +218,12 @@ export const RecordForm = forwardRef<RecordFormHandle, {
       recur_rule: isDailyLog ? null : (rule ? serializeRule(rule) : null),
       next_due_on: isDailyLog ? null : computedNext,
     }
+    // 새 기록이 반복 없이 저장되면 그 라인의 최신 기록이 되어 '매월 심장사상충', '2주마다 목욕' 같은
+    // 반복 일정이 일정/홈 알림/케어 푸시에서 사라졌음(원탭 기록은 12-13 에 고침, 전체 폼은 남아 있었음).
+    // 반복도 다음 예정일도 직접 정하지 않은 새 기록이면 원탭 기록과 같이 라인의 규칙을 이어받음
+    if (!editing && !isDailyLog && !template && !recurTouched && !rule && !manualDue) {
+      Object.assign(common, await recurrenceFor(supabase, effectivePetId, category, finalTitle, eventOn))
+    }
 
     let recordId = record?.id
     if (editing && recordId) {
@@ -238,7 +247,8 @@ export const RecordForm = forwardRef<RecordFormHandle, {
     }
 
     // 편집 중 제거된 기존 사진 정리(고아 방지)
-    if (editing) existingPhotos.filter(u => !photoUrls.includes(u)).forEach(deleteImageByUrl)
+    // 같은 스캔으로 저장된 다른 기록이 같은 사진을 쓰면 남겨 둠
+    if (editing && recordId) void deleteRecordImagesIfUnused(existingPhotos.filter(u => !photoUrls.includes(u)), recordId)
 
     setSavingState(false)
     // 홈 타임라인·피드·오늘 기록까지 즉시 갱신 (QuickLogBar 와 동일한 무효화 세트)
@@ -394,7 +404,7 @@ export const RecordForm = forwardRef<RecordFormHandle, {
       {!isDailyLog && (
       <div className="rounded-lg bg-gray-50 p-2.5 space-y-2">
         <label className="flex items-center gap-2 text-sm text-gray-700">
-          <input type="checkbox" checked={recurOn} onChange={e => setRecurOn(e.target.checked)}
+          <input type="checkbox" checked={recurOn} onChange={e => { setRecurOn(e.target.checked); setRecurTouched(true) }}
             className="w-4 h-4 accent-primary-500" />
           {t('recurToggle')}
         </label>
